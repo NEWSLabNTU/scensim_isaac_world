@@ -811,6 +811,9 @@ class IsaacWorld(InitialSpeeds, WorldBase):
             return
         lamps = self._lamps()
         by_id, how, unmatched = signal_table.match_lamps(signals, lamps)
+        warning = signal_table.zero_lamp_warning(len(signals), len(lamps), self.loaded_usd)
+        if warning:
+            log.warning("traffic signals: %s", warning)
         self.materials = None
         for od, path in by_id.items():
             self.lenses[od] = self._lenses_of(path)

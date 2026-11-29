@@ -17,6 +17,16 @@ RESTRICTIVENESS = {"OFF": 0, "GREEN": 1, "AMBER": 2, "RED": 3}
 POSITION_TOLERANCE = 1.5
 
 
+def zero_lamp_warning(n_signals, n_lamps, usd):
+    """The warning for a load that hands over signals to a world with no lamps (scensim issue
+    210: conformance loaded no world, and the flat ground plane's lamps were refused one by
+    one), or None. `usd`: the world loaded, empty for the flat ground plane."""
+    if not n_signals or n_lamps:
+        return None
+    return (f"LoadWorld: {n_signals} signal(s) but the world has 0 lamps "
+            f"(world: {usd or 'the flat ground plane'})")
+
+
 def match_lamps(signals, lamps, tolerance=POSITION_TOLERANCE):
     """Pair the table's signals with the world's lamps.
 
