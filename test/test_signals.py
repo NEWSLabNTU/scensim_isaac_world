@@ -41,6 +41,19 @@ class SignalsTest(unittest.TestCase):
         g = dict(signals.groups(TABLE, {"377": "GREEN"}))
         self.assertEqual(g[43856], "GREEN")
 
+    def test_a_load_with_signals_and_no_lamps_is_named(self):
+        # scensim issue 210: conformance loaded no world, and the flat ground plane's 0 lamps
+        # turned up only as a refused lamp; the load says so itself
+        self.assertEqual(
+            signals.zero_lamp_warning(29, 0, ""),
+            "LoadWorld: 29 signal(s) but the world has 0 lamps (world: the flat ground plane)")
+        self.assertEqual(
+            signals.zero_lamp_warning(29, 0, "/w/Town01/Town01_physics.usda"),
+            "LoadWorld: 29 signal(s) but the world has 0 lamps "
+            "(world: /w/Town01/Town01_physics.usda)")
+        self.assertIsNone(signals.zero_lamp_warning(29, 36, "/w/Town01/Town01_physics.usda"))
+        self.assertIsNone(signals.zero_lamp_warning(0, 0, ""))
+
 
 if __name__ == "__main__":
     unittest.main()
