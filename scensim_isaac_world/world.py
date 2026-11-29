@@ -45,6 +45,7 @@ from . import vehicle_assets
 from . import walkers as walker_gait
 from .catalogue import check_ego, ego_body, ego_model, load_ego
 from . import road_layer
+from .initial_speed import InitialSpeeds
 from . import authored as authored_stage, stage_record
 
 # SimReady's label attribute and the Q-codes for a body whose asset has none (084)
@@ -122,7 +123,7 @@ def _quat(wxyz):
     return Gf.Quatd(w / n, x / n, y / n, z / n)
 
 
-class IsaacWorld(WorldBase):
+class IsaacWorld(InitialSpeeds, WorldBase):
     """The world protocol's `World` on Isaac Sim (roadmap 046: `scensim_world_server`)."""
 
     simulator_name = "isaac"
@@ -130,9 +131,10 @@ class IsaacWorld(WorldBase):
     # the step that follows a send
     # ROAD_CONDITION_APPLIED and ROAD_ZONES (092 K9f-a): the road state read back from the
     # surface layer, the zones a condition named among it
+    # INITIAL_SPEED (scensim issue 204): an ego starts at its scenario's speed (initial_speed)
     capabilities = ("SIGNALS", "TRACKED_MOTION", "CONTACTS", "ROAD_CONDITION", "ENVIRONMENT",
                     "ENVIRONMENT_APPLIED", "READBACK_AFTER_STEP", "ROAD_CONDITION_APPLIED",
-                    "ROAD_ZONES")
+                    "ROAD_ZONES", "INITIAL_SPEED")
     # The bridge splits SSv2's step into PhysX steps of at most this (the world server's
     # --physics-hz; Isaac's default 60 Hz).
     max_physics_dt = 1 / 60
