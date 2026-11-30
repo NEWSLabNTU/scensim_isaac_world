@@ -54,6 +54,7 @@ CAR_QCODE = "Q1420"
 KIND_QCODE = {"EGO": CAR_QCODE, "VEHICLE": CAR_QCODE, "PEDESTRIAN": "Q221488",
               "MISC_OBJECT": "Q2302426"}
 from .surface_layer import MapFiles, SurfaceLayer, kinematic_wheels, sink_pose
+from .world_server import PHYSICS_HZ
 
 log = logging.getLogger("scensim_isaac_world")
 
@@ -136,14 +137,14 @@ class IsaacWorld(InitialSpeeds, WorldBase):
                     "ENVIRONMENT_APPLIED", "READBACK_AFTER_STEP", "ROAD_CONDITION_APPLIED",
                     "ROAD_ZONES", "INITIAL_SPEED")
     # The bridge splits SSv2's step into PhysX steps of at most this (the world server's
-    # --physics-hz; Isaac's default 60 Hz).
-    max_physics_dt = 1 / 60
+    # --physics-hz, default world_server.PHYSICS_HZ).
+    max_physics_dt = 1 / PHYSICS_HZ
 
     @property
     def simulator_version(self):
         return f"Isaac Sim {self.isaac_version}"
 
-    def __init__(self, physics_dt=1 / 60, ego_config=None, ego_domain=None, follow=False,
+    def __init__(self, physics_dt=1 / PHYSICS_HZ, ego_config=None, ego_domain=None, follow=False,
                  surface_maps=None, record=None, record_view="offroad", state_dir=None,
                  wheels_topic=True):
         """`surface_maps`: `{usd realpath: MapFiles}` (`surface_layer.register`; a

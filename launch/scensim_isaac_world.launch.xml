@@ -8,7 +8,7 @@
     play_launch launch FLAGS \
         scensim_isaac_world scensim_isaac_world.launch.xml [ego:=default|none|<yaml>] \
         [world:=<world>[,<world>...]] [follow:=true|editor] [render:=auto|window|headless] [record:=<dir>]
-        [record_view:=offroad|road] [physics_hz:=60] [state_dir:=<dir>] [wheels_topic:=true|false]
+        [record_view:=offroad|road] [physics_hz:=40] [state_dir:=<dir>] [wheels_topic:=true|false]
 
     FLAGS are the play_launch options web-addr 127.0.0.1:<SCENSIM_WEB_PORT+5> (8085) and log-dir play_log/isaac
     (each with a double-hyphen prefix, which an XML comment cannot contain); `just isaac-world`
@@ -39,7 +39,7 @@
        description="with record: the pictures' size and chase camera: offroad (960 x 540, high, behind and to the left) or road (1280 x 720, 7 m behind, 3.4 m up, 15 deg down, 80 deg: the NTU twin's, as on CARLA)"/>
   <arg name="render" default="auto"
        description="auto (a window on DISPLAY when set, unless ISAAC_HEADLESS=1) | window | headless"/>
-  <arg name="physics_hz" default="60"
+  <arg name="physics_hz" default="40"
        description="the physics rate, Hz (PhysX, the egos' onboard computers, the soil); the bridge splits each SSv2 step into steps no longer than 1 / this. The ego's commands are taken once per SSv2 step"/>
 
   <arg name="state_dir" default=""

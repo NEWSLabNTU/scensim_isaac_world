@@ -29,6 +29,11 @@ import time
 
 from . import names
 
+# The default physics rate, Hz (scensim issue 196: 40, two substeps of a 20 Hz frame, where aib's
+# frame-end lidar pose removes the lidar's lag; 60 before). aib.runner's PHYSICS_DT is the same
+# step (test_physics_rate); the launch files name it as a literal
+PHYSICS_HZ = 40.0
+
 # A world server that cannot go on ends, for its launch to respawn it fresh (docs/issues/011:
 # one stopped answering after RTX's "Out of resource descriptors!", another sat in Kit's start
 # for 16 minutes; neither exited). Both guards are the request-deadline child process's
@@ -149,7 +154,7 @@ def main(argv=None):
                          "offroad (960 x 540, a high chase from behind and to the left) or road "
                          "(1280 x 720, 7 m behind, 3.4 m up, 15 deg down, 80 deg: the NTU twin's, "
                          "the same as CARLA's)")
-    ap.add_argument("--physics-hz", type=float, default=60.0,
+    ap.add_argument("--physics-hz", type=float, default=PHYSICS_HZ,
                     help="the physics rate, Hz: PhysX, the egos' onboard computers and the soil "
                          "step at it, and the bridge splits SSv2's step into steps no longer "
                          "than 1 / this (Hello's max_physics_dt). The ego's commands are taken "
