@@ -29,10 +29,11 @@ import time
 
 from . import names
 
-# The default physics rate, Hz (scensim issue 196: 40, two substeps of a 20 Hz frame, where aib's
-# frame-end lidar pose removes the lidar's lag; 60 before). aib.runner's PHYSICS_DT is the same
-# step (test_physics_rate); the launch files name it as a literal
-PHYSICS_HZ = 40.0
+# The default physics rate, Hz: 60, three substeps of a 20 Hz frame (scensim issue 196 tried 40,
+# where aib's frame-end lidar pose removes the lidar's lag, and reverted it: vehicle_check's drive
+# and brake steps failed). aib.runner's PHYSICS_DT is the same step (test_physics_rate); the launch
+# files name it as a literal
+PHYSICS_HZ = 60.0
 
 # A world server that cannot go on ends, for its launch to respawn it fresh (docs/issues/011:
 # one stopped answering after RTX's "Out of resource descriptors!", another sat in Kit's start

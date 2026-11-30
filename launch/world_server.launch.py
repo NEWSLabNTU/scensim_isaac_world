@@ -28,7 +28,7 @@ from launch_ros.actions import Node
 EXIT_USAGE = 2
 ARGS = {  # name: default, as scensim_isaac_world.launch.xml declares them
     "ego": "default", "world": "none", "follow": "false", "record": "",
-    "record_view": "offroad", "render": "auto", "physics_hz": "40", "state_dir": "",
+    "record_view": "offroad", "render": "auto", "physics_hz": "60", "state_dir": "",
     "wheels_topic": "true",
 }
 

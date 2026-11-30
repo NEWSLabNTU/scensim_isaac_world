@@ -1,5 +1,6 @@
-"""The default physics rate, one value everywhere (scensim issue 196: 40 Hz, two substeps of a
-20 Hz frame, where aib's frame-end lidar pose removes the lidar's lag). Pure."""
+"""The default physics rate, one value everywhere: 60 Hz, three substeps of a 20 Hz frame
+(scensim issue 196 tried 40 Hz and reverted it: vehicle_check's drive and brake steps failed).
+Pure."""
 import importlib.util
 import re
 import sys
@@ -25,8 +26,8 @@ def launch_args():
 
 
 class PhysicsRateTest(unittest.TestCase):
-    def test_the_server_defaults_to_40_hz(self):
-        self.assertEqual(world_server.PHYSICS_HZ, 40.0)
+    def test_the_server_defaults_to_60_hz(self):
+        self.assertEqual(world_server.PHYSICS_HZ, 60.0)
 
     def test_it_is_aib_runners_step(self):
         from aib import runner
