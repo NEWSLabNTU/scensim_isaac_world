@@ -175,12 +175,16 @@ class IsaacWorld(InitialSpeeds, WorldBase):
         self.light_backup = None  # the world's lights as they were, while the scenario's sun rules
         self.ego_config = None
         self.ego_rig = None
+        self.ecu_traces = None  # each ego's ECU trace file, from the config's (issue 222)
         self.ego_ros = None
         if ego_config:
             from isaacsim.core.utils.extensions import enable_extension
 
             # aib's ego config and the rig it names (the vehicle, generated from aib's spec).
             self.ego_config, self.ego_rig = load_ego(ego_config)
+            from .ecu_traces import EcuTraces
+
+            self.ecu_traces = EcuTraces(self.ego_config.ecu_trace)
             if ego_domain is not None:
                 # The ego stack's domain wins over the config's: both come from one setting
                 # (EGO_ROS_DOMAIN_ID) so two checkouts on a host do not share a graph.
@@ -913,7 +917,7 @@ class IsaacWorld(InitialSpeeds, WorldBase):
                 params = road_layer.vehicle_params(self.ego_rig.vehicle)
             ego = Ego(self.ego_rig, self.ego_ros, self.stage, path, pose, name=name,
                       box_center=center, box_dims=dims, params=params,
-                      projector=self.projector)
+                      projector=self.projector, ecu_trace=self.ecu_traces.next(name))
             # The ego is the rig's car (the Tesla Model 3 of aib's spec), the one its physics,
             # vehicle description and sensor kit are of, as the CARLA backend spawns it,
             # whatever body the scenario names.
