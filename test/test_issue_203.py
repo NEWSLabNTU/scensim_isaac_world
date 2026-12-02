@@ -86,5 +86,26 @@ class Stretches(unittest.TestCase):
         self.assertEqual(t.close(), [])
 
 
+
+class AsContacts(unittest.TestCase):
+    """Route A (the user's policy (b), 2026-12-03): each stretch reaches the bridge as an
+    ordinary environment contact, other 0, the rock's path, other_type wheel_on_rock:<wheel>,
+    and the stretch's impulse, so physical_verdict's static floor judges it."""
+
+    def test_each_stretch_is_an_environment_contact_naming_its_wheel(self):
+        t = contacts.WheelRocks()
+        t.substep(7, 0.0, DT, [on(ROAD), on(ROAD), on(ROCK, 3000.0), on(ROAD)])
+        t.substep(7, DT, DT, [on(ROAD), on(ROAD), on(ROCK, 4200.0), on(ROAD)])
+        (c,) = contacts.as_contacts(t.close())
+        self.assertEqual(c[:3] + c[4:], (7, 0, ROCK, "wheel_on_rock:2"))
+        self.assertTrue(math.isclose(c[3], (3000.0 + 4200.0) * DT))
+
+    def test_one_substep_at_a_cars_wheel_load_is_over_the_static_floor(self):
+        # a quarter of a 1.8 t car, 4400 N, for one 1/120 s substep: 36.7 N*s against 10
+        t = contacts.WheelRocks()
+        t.substep(7, 0.0, DT, ground(on(ROCK, 4400.0)))
+        (c,) = contacts.as_contacts(t.close())
+        self.assertGreater(c[3], 10.0)
+
 if __name__ == "__main__":
     unittest.main()
