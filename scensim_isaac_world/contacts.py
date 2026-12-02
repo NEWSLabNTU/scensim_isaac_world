@@ -94,3 +94,11 @@ class WheelRocks:
         out = self._done + list(self._open.values())
         self._done, self._open = [], {}
         return out
+
+
+def as_contacts(stretches):
+    """`World.step`'s contacts for `WheelRocks.close()`'s stretches (scensim issue 203, route
+    A): ``(handle, 0, rock, impulse, "wheel_on_rock:<wheel>")``, an environment contact whose
+    other_type names the wheel, judged by physical_verdict's static floor."""
+    return [(s["handle"], 0, s["rock"], s["impulse"], f"wheel_on_rock:{s['wheel']}")
+            for s in stretches]
