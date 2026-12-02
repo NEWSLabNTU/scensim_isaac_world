@@ -1446,6 +1446,7 @@ class IsaacWorld(InitialSpeeds, WorldBase):
         t1 = time.perf_counter()
         render = render or any(e.renders for e in egos)
         touching = {}  # (handle, other, other path) -> impulse
+        wheel_rocks = contact_rows.WheelRocks()  # a wheel on a rock, this step's (issue 203)
         samples = []  # /scensim/wheels: (sim time, ego name, wheel rows), at most 20 Hz
         sample = self.wheels_topic and self.ego_ros is not None and bool(egos)
         split = dict.fromkeys(("ego", "road", "physics", "render", "contacts"), 0.0)
@@ -1462,10 +1463,13 @@ class IsaacWorld(InitialSpeeds, WorldBase):
             td = time.perf_counter()
             if self.surface is not None:
                 self.surface.begin_step()
-            for ego in egos:
+            for handle, ego in zip(sorted(self.egos), egos):
                 ego.after_substep(self.physx, dt)
                 if self.surface is not None:
                     self.surface.update(ego.vehicle, ego.state.velocity[0], dt)
+                if ego.vehicle.contacts:  # the suspension query's ground, per wheel
+                    wheel_rocks.substep(handle, sim_time + (s + 1) * dt, dt,
+                                        ego.vehicle.contacts)
             if self.surface is not None and self.surface.kinematic:
                 self.surface.roll_kinematic((s + 1) / substeps, dt, substeps * dt)
             te = time.perf_counter()
@@ -1545,6 +1549,7 @@ class IsaacWorld(InitialSpeeds, WorldBase):
                      det.look_fallbacks if det is not None else "-",
                      sum(1 for ms in det.stall_ms if ms > 1.0) if det is not None else "-")
         contacts = [(h, o, path, impulse) for (h, o, path), impulse in touching.items()]
+        contacts += contact_rows.as_contacts(wheel_rocks.close())
         return states, contacts
 
     def _tracked_states(self):
