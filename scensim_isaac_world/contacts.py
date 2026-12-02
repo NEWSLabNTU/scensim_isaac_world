@@ -51,3 +51,46 @@ def separation(header, data):
     seps = [data[i].separation for i in range(header.contact_data_offset,
                                               header.contact_data_offset + header.num_contact_data)]
     return min(seps) if seps else None
+
+
+ROCK_ROOT = "/World/RoadRocks"  # rock_layer.ROOT; here so this module needs no pxr
+
+
+class WheelRocks:
+    """Each stretch in which a wheel stands on a rock (scensim issue 203).
+
+    A tyre meets the world through the vehicle's suspension query, not the contact report, so
+    `rows` never sees a wheel on a rock. `substep` takes each wheel's ground contact every
+    physics substep (aib's `Vehicle.contacts`: `on_ground`, `shape`, `load`); a stretch opens
+    when a wheel on the ground stands on a collider under `ROCK_ROOT` and closes when the wheel
+    leaves it (another shape, or off the ground). Its impulse is the load times the substep,
+    summed: the rock's share of the wheel's support."""
+
+    def __init__(self):
+        self._open = {}  # (handle, wheel) -> stretch
+        self._done = []
+
+    def substep(self, handle, sim_time, dt, wheel_contacts):
+        for wheel, c in enumerate(wheel_contacts):
+            key = (handle, wheel)
+            rock = c.shape if c.on_ground and is_under(c.shape, (ROCK_ROOT,)) else None
+            s = self._open.get(key)
+            if s is not None and s["rock"] != rock:
+                self._done.append(self._open.pop(key))
+                s = None
+            if rock is None:
+                continue
+            if s is None:
+                s = self._open[key] = {"handle": handle, "wheel": wheel, "rock": rock,
+                                       "first_sim_time": sim_time, "substeps": 0,
+                                       "max_load_n": 0.0, "impulse": 0.0}
+            s["last_sim_time"] = sim_time
+            s["substeps"] += 1
+            s["max_load_n"] = max(s["max_load_n"], float(c.load))
+            s["impulse"] += float(c.load) * dt
+
+    def close(self):
+        """Every stretch since the last `close`, the open ones ended."""
+        out = self._done + list(self._open.values())
+        self._done, self._open = [], {}
+        return out
