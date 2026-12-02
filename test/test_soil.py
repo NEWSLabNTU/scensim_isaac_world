@@ -336,11 +336,10 @@ class WarpTest(unittest.TestCase):
                     np.testing.assert_allclose(a.blocks[k].sinkage, b.blocks[k].sinkage,
                                                atol=5e-4)
 
-    def test_compiled_is_fast(self):
-        import time
+    def _assert_compiled_fast(self, clock):
         g = SoilGrid(DEEP, kernel="warp")
         drive(g, speed=25.0, length=2.0)  # compiled and warm
-        t0 = time.perf_counter()
+        t0 = clock()
         n = 0
         x = 2.0
         while x < 20.0:
@@ -348,7 +347,18 @@ class WarpTest(unittest.TestCase):
             g.wheel(0, x, 0.013, 0.0, 4500.0, R, B, 27.7, 25.0, 1 / 60, 1 - 25.0 / 27.7)
             x += 25.0 / 60
             n += 1
-        self.assertLess((time.perf_counter() - t0) / n, 400e-6)  # 141 us measured, loaded host
+        self.assertLess((clock() - t0) / n, 400e-6)  # 141 us measured, loaded host
+
+    def test_compiled_is_fast(self):
+        import time
+        self._assert_compiled_fast(time.perf_counter)
+
+    def test_compiled_is_fast_on_a_loaded_host(self):
+        """Issue 237: a loaded host stretches the whole process, the compiled step and every
+        other alike (241's gate: 2.82 ms a step at load 29-35 on 32 cores). A clock running 3
+        times fast stands for it; that the kernel is the fast one must still hold."""
+        import time
+        self._assert_compiled_fast(lambda: 3.0 * time.perf_counter())
 
 
 
