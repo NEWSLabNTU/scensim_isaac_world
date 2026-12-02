@@ -336,8 +336,9 @@ class WarpTest(unittest.TestCase):
                     np.testing.assert_allclose(a.blocks[k].sinkage, b.blocks[k].sinkage,
                                                atol=5e-4)
 
-    def _assert_compiled_fast(self, clock):
-        g = SoilGrid(DEEP, kernel="warp")
+    def _step_time(self, kernel, clock):
+        """The mean time of one physics step of a wheel at 25 m/s over 18 m of deep soil."""
+        g = SoilGrid(DEEP, kernel=kernel)
         drive(g, speed=25.0, length=2.0)  # compiled and warm
         t0 = clock()
         n = 0
@@ -347,7 +348,19 @@ class WarpTest(unittest.TestCase):
             g.wheel(0, x, 0.013, 0.0, 4500.0, R, B, 27.7, 25.0, 1 / 60, 1 - 25.0 / 27.7)
             x += 25.0 / 60
             n += 1
-        self.assertLess((clock() - t0) / n, 400e-6)  # 141 us measured, loaded host
+        return (clock() - t0) / n
+
+    def _assert_compiled_fast(self, clock):
+        """The compiled kernel against the numpy one in this process, timed in alternating
+        batches, so a host's load slows both and cancels (issue 237: no wall-clock bound in
+        `just test`). numpy / warp measured 4.5 at load 42 on 32 cores (warp 197 us a step), and
+        4.3 to 6.1 on one core shared with 0, 2 or 5 busy loops, while warp's own step went from
+        191 us to 1223 us. The bound is half the least of those."""
+        ratios = []
+        for _ in range(3):
+            warp = self._step_time("warp", clock)
+            ratios.append(self._step_time("numpy", clock) / warp)
+        self.assertGreater(sorted(ratios)[1], 2.0, ratios)  # the median of three
 
     def test_compiled_is_fast(self):
         import time
