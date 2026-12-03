@@ -7,7 +7,7 @@
 # (numpy 2, Kit, pxr) is the local gate's Isaac lane, not here.
 #
 #   pull_request   the PR lane (`pr`): `just test` (the unit tests, from the source tree with the
-#                  deps/ packages on PYTHONPATH) and pyflakes (`just check`)
+#                  deps/ packages on PYTHONPATH) and ruff F (`just check`)
 #   merge_group    the queue lane (`queue`): a plain `colcon build` (no --symlink-install, the
 #                  user's path and the release tarball's) of the package and its deps/ Python
 #                  packages at their pins (the world server shell, the spec, the ECU, aib's
@@ -65,10 +65,16 @@ jobs:
           start=$(date +%s)
           python3 -m unittest discover -s test
           echo "unit tests: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
-      - name: pyflakes
+      - name: ruff F
         run: |
-          python3 -m pip install -q --target /tmp/tools pyflakes
-          PYTHONPATH=/tmp/tools python3 -m pyflakes scensim_isaac_world test scripts
+          set -e
+          # ruff F (pyflakes) over this repository's own Python, at the version scensim's CI
+          # image pins; each submodule is linted in its own repository, so .gitmodules' paths
+          # are excluded, read here so that a new submodule cannot slip in or out of the list
+          python3 -m pip install -q --target /tmp/tools "ruff==0.16.10"
+          subs=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | paste -sd, -)
+          test -n "$subs"
+          /tmp/tools/bin/ruff check --isolated --select F --extend-exclude "$subs" --output-format github .
 
   queue:
     if: github.event_name != 'pull_request'

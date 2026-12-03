@@ -20,7 +20,7 @@ from isaacsim import SimulationApp  # noqa: E402
 app = SimulationApp({"headless": True})
 import numpy as np  # noqa: E402
 import omni.replicator.core as rep  # noqa: E402
-from pxr import Gf, Usd, UsdGeom, UsdLux  # noqa: E402
+from pxr import Gf, UsdGeom, UsdLux  # noqa: E402
 
 from scensim_isaac_world.world import ENVIRONMENT, SUN, IsaacWorld  # noqa: E402
 

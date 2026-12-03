@@ -24,7 +24,7 @@ from isaacsim import SimulationApp  # noqa: E402
 app = SimulationApp({"headless": True, "extra_args": ["--/crashreporter/url="]})
 import logging  # noqa: E402
 
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
+from pxr import Sdf, Usd, UsdGeom, UsdPhysics, UsdShade  # noqa: E402
 
 from scensim_isaac_world import stage_record  # noqa: E402
 from scensim_isaac_world.surface_layer import register  # noqa: E402
