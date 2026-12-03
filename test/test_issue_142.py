@@ -1,8 +1,8 @@
 """Issue 142: since issue 134 every tile was projected on every corridor, and a tile the road
 does not reach took ten times as long in the worker (44 to 424 ms), so the rocks ahead loaded
 about 30 m later. A corridor that cannot reach the tile is skipped again; heights, base road,
-zones and the rocks placed are bit for bit those of the full projection (under numpy 1.x;
-`same_uv`: 2.x); no Isaac."""
+zones and the rocks placed are bit for bit those of the full projection (`same_uv`; scensim
+issue 265); no Isaac."""
 import math
 import os
 import sys
@@ -95,22 +95,15 @@ class Skip(unittest.TestCase):
             self.assertEqual(d._uvs(*key)[0] is not None, d.touches(*key))
 
 
-# Bit for bit under numpy 1.x. numpy 2.x (Isaac 6.2's 2.3.1, the world server's) sums in another
-# order: measured there, u within 2.0e-8 m and v the same except where a point is equally near two
-# segments meeting at a vertex and the other one is taken (0.42 mm in v, one point of 71538).
-# The 2.x bounds below were set after that measurement (scensim issue 145's numpy note).
-NUMPY2 = np.lib.NumpyVersion(np.__version__) >= "2.0.0"
-U_TOL, V_TOL = 1e-6, 1e-3  # m, numpy 2.x only
+# Bit for bit on every host and numpy: both uv paths project through `road_detail.along`
+# (scensim issue 265). The numpy 2.x bounds once here (issue 145's note) and the 1 ulp seen on
+# GitHub's hosted CPUs had one cause, the loop's `rel @ dir` (BLAS, fused on some CPUs).
 
 
 def same_uv(got, want):
-    """uv's (u, v, near): equal under numpy 1.x; under 2.x near equal, u and v within the bounds."""
-    for k, (g, w) in enumerate(zip(got, want)):
-        g, w = np.asarray(g).ravel(), np.asarray(w).ravel()
-        if not NUMPY2 or k == 2:
-            np.testing.assert_array_equal(g, w)
-        else:
-            np.testing.assert_allclose(g, w, rtol=0, atol=(U_TOL, V_TOL)[k])
+    """uv's (u, v, near), equal element for element."""
+    for g, w in zip(got, want):
+        np.testing.assert_array_equal(np.asarray(g).ravel(), np.asarray(w).ravel())
 
 
 def line(points, step=0.5):

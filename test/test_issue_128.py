@@ -1,6 +1,6 @@
 """Issue 128: Corridor.uv projected every point onto every centreline segment, 7 s a tile on
 Haruna's 3055-station record. It now keeps the segments that can be nearest (`_candidates`);
-the result is the full loop's, bit for bit, ties included, under numpy 1.x (`same_uv`: 2.x);
+the result is the full loop's, bit for bit, ties included (`same_uv`; scensim issue 265);
 no Isaac."""
 import os
 import sys
@@ -15,22 +15,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from scensim_isaac_world import road_detail as rd  # noqa: E402
 
 
-# Bit for bit under numpy 1.x. numpy 2.x (Isaac 6.2's 2.3.1, the world server's) sums in another
-# order: measured there, u within 2.0e-8 m and v the same except where a point is equally near two
-# segments meeting at a vertex and the other one is taken (0.42 mm in v, one point of 71538).
-# The 2.x bounds below were set after that measurement (scensim issue 145's numpy note).
-NUMPY2 = np.lib.NumpyVersion(np.__version__) >= "2.0.0"
-U_TOL, V_TOL = 1e-6, 1e-3  # m, numpy 2.x only
+# Bit for bit on every host and numpy: both uv paths project through `road_detail.along`
+# (scensim issue 265). The numpy 2.x bounds once here (issue 145's note) and the 1 ulp seen on
+# GitHub's hosted CPUs had one cause, the loop's `rel @ dir` (BLAS, fused on some CPUs).
 
 
 def same_uv(got, want):
-    """uv's (u, v, near): equal under numpy 1.x; under 2.x near equal, u and v within the bounds."""
-    for k, (g, w) in enumerate(zip(got, want)):
-        g, w = np.asarray(g).ravel(), np.asarray(w).ravel()
-        if not NUMPY2 or k == 2:
-            np.testing.assert_array_equal(g, w)
-        else:
-            np.testing.assert_allclose(g, w, rtol=0, atol=(U_TOL, V_TOL)[k])
+    """uv's (u, v, near), equal element for element."""
+    for g, w in zip(got, want):
+        np.testing.assert_array_equal(np.asarray(g).ravel(), np.asarray(w).ravel())
 
 
 def winding(n=3000, step=0.5):
