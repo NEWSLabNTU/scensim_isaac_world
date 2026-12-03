@@ -22,9 +22,13 @@ build:
 test:
     PYTHONNOUSERSITE=1 PYTHONPATH=deps/scensim_world_protocol/scensim_world_server${PYTHONPATH:+:$PYTHONPATH} python3 -m unittest discover -s test
 
-# The tests, then pyflakes
+# The tests, then ruff F (pyflakes over the repository, deps/ excluded)
 check: test
-    python3 -m pyflakes scensim_isaac_world test scripts
+    #!/usr/bin/env bash
+    set -euo pipefail
+    subs=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | paste -sd, -)
+    test -n "$subs"
+    ruff check --isolated --select F --extend-exclude "$subs" .
 
 # Autoware's message bindings for Isaac's Python (once per Isaac install)
 msgs:
