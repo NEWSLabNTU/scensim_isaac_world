@@ -347,6 +347,14 @@ class WaterBars:
         return float(np.clip(240.0 / max(grade, 1.0) ** 0.68, 20.0, 150.0))
 
 
+def along(rel, d):
+    """`rel` projected on the unit direction `d`, over the last axis (x, y): two products and one
+    sum, element by element. Both of Corridor.uv's paths project through this one function, so
+    they round alike (scensim issue 265: the loop's `rel @ d` was a BLAS call, fused
+    multiply-adds on some CPUs, and the two paths differed by 1 ulp there)."""
+    return rel[..., 0] * d[..., 0] + rel[..., 1] * d[..., 1]
+
+
 @dataclass
 class Corridor:
     """One road's detail: a centreline polyline (k, 2) world m, or (k, 3) with the base road's
@@ -432,7 +440,7 @@ class Corridor:
             return self._uv(p, segs)
         a, dr, ln = self.centreline[segs, :2], self.seg_dir[segs], self.seg_len[segs]
         rel = p[:, None, :] - a[None, :, :]  # (points, segments, 2)
-        t = np.clip(rel[..., 0] * dr[:, 0] + rel[..., 1] * dr[:, 1], 0.0, ln)
+        t = np.clip(along(rel, dr), 0.0, ln)
         fx = a[:, 0] + t * dr[:, 0]
         fy = a[:, 1] + t * dr[:, 1]
         d = np.hypot(p[:, 0, None] - fx, p[:, 1, None] - fy)
@@ -450,7 +458,7 @@ class Corridor:
         v = np.zeros(len(p))
         for s in self._candidates(p, among):  # in order: ties resolve as over every segment
             rel = p - a[s]
-            t = np.clip(rel @ self.seg_dir[s], 0.0, self.seg_len[s])
+            t = np.clip(along(rel, self.seg_dir[s]), 0.0, self.seg_len[s])
             foot = a[s] + t[:, None] * self.seg_dir[s]
             d = np.hypot(*(p - foot).T)
             better = d < best_d
