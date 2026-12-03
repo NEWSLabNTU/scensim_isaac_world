@@ -71,7 +71,7 @@ jobs:
           PYTHONPATH=/tmp/tools python3 -m pyflakes scensim_isaac_world test scripts
 
   queue:
-    if: github.event_name != 'pull_request'
+    if: true   # TEMPORARY: measured on the draft PR; reverted before review
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     container:
