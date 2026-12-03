@@ -8,9 +8,10 @@
 #
 #   pull_request   the PR lane (`pr`): `just test` (the unit tests, from the source tree with the
 #                  deps/ packages on PYTHONPATH) and pyflakes (`just check`)
-#   merge_group    the queue lane (`queue`): `colcon build --symlink-install` of the package and
-#                  its deps/ Python packages at their pins (the world server shell, the spec,
-#                  the ECU, aib's library), then the tests with that install sourced
+#   merge_group    the queue lane (`queue`): a plain `colcon build` (no --symlink-install, the
+#                  user's path and the release tarball's) of the package and its deps/ Python
+#                  packages at their pins (the world server shell, the spec, the ECU, aib's
+#                  library), then the tests with that install sourced (scensim issue 266)
 #   schedule, workflow_dispatch   both lanes, not required
 name: CI
 
@@ -88,9 +89,10 @@ jobs:
           set -e
           source /opt/ros/humble/setup.bash
           start=$(date +%s)
-          # --symlink-install, as `just build`: aib's library finds the specs through its own
-          # checkout's deps/ (aib.deps), which a copied install does not have
-          colcon build --symlink-install --base-paths . deps/scensim_world_protocol/scensim_world_server \
+          # No --symlink-install: a copied install has no checkout beside aib's module, so the
+          # rig's spec must come from sim_vehicle_spec's installed share (scensim issue 266);
+          # the lab's `just build` symlinks, and the gate never sees this path
+          colcon build --base-paths . deps/scensim_world_protocol/scensim_world_server \
             deps/autoware_isaac_bridge/deps/sim_vehicle_spec deps/autoware_isaac_bridge/deps/sim_vehicle_ecu \
             deps/autoware_isaac_bridge/src/aib --event-handlers console_cohesion+
           echo "colcon build: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
