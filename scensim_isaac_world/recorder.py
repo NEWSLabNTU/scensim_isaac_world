@@ -97,8 +97,35 @@ def _ahead(origin, heading, zones, reach=400.0):
     return best
 
 
+class EcuInputs:
+    """The ego's onboard computers' inputs, each physics step's (aib.ecu_inputs), kept for the
+    frame's state.jsonl row (`ecu_in`) so the drive replays through the ECU bit for bit
+    (scensim #25). A listener on the aib vehicle while it lives."""
+
+    def __init__(self, vehicle):
+        from aib.ecu_inputs import to_json
+
+        self._to_json = to_json
+        self.vehicle = vehicle
+        self.steps = []
+        vehicle.ecu_inputs = self._listen
+
+    def _listen(self, request, sensors, dt):
+        self.steps.append(self._to_json(request, sensors, dt))
+
+    def drain(self):
+        """The steps since the last drain."""
+        out, self.steps = self.steps, []
+        return out
+
+    def close(self):
+        if self.vehicle.ecu_inputs == self._listen:
+            self.vehicle.ecu_inputs = None
+
+
 class Recorder:
-    def __init__(self, root, stage, ego, rig, name, surface=None, view="offroad"):
+    def __init__(self, root, stage, ego, rig, name, surface=None, view="offroad",
+                 ecu_inputs=False):
         import omni.replicator.core as rep
         from aib.isaac.sensors import _mount
         from aib.sensing import APERTURE_MM, USD_CAMERA_IN_LINK
@@ -110,6 +137,8 @@ class Recorder:
         for d in ("dash", "wheel", "chase", "course", "track"):
             os.makedirs(os.path.join(self.dir, d), exist_ok=True)
         self.state = open(os.path.join(self.dir, "state.jsonl"), "w")
+        # each physics step's ECU inputs in the frame's row, when asked (scensim #25)
+        self.ecu_in = EcuInputs(ego.vehicle) if ecu_inputs else None
         v = VIEWS[view]
         self.size = v["size"]
         w, h = self.size
@@ -321,6 +350,8 @@ class Recorder:
                              traction_limit_n=round(o.traction_limit),
                              side_n=round(surface.side_force.get((v.path, i), 0.0)))
             row["wheels"].append(wheel)
+        if self.ecu_in is not None:
+            row["ecu_in"] = self.ecu_in.drain()
         return row
 
     def _write(self):
@@ -338,6 +369,8 @@ class Recorder:
             self.state.write(json.dumps(row) + "\n")
 
     def close(self):
+        if self.ecu_in is not None:
+            self.ecu_in.close()
         for kind, rp, ann in self.views:
             try:
                 ann.detach([rp.path])
