@@ -123,7 +123,8 @@ def kit_log_file():
     return carb.tokens.get_tokens_interface().resolve(str(path)) or str(path)
 
 
-def main(argv=None):
+def parser():
+    """The world server's arguments."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", type=int, default=5590, help="REP port on 127.0.0.1")
     ap.add_argument("--display", default="",
@@ -150,6 +151,11 @@ def main(argv=None):
                     help="a directory: each scenario's first ego's dash and wheel pictures "
                          "and soil state, every rendered frame (`recorder`), for a video; "
                          "empty: none")
+    ap.add_argument("--record-ecu-inputs", action="store_true",
+                    help="with --record: each physics step's onboard-computer inputs (request, "
+                         "wheel speeds, yaw rate, accelerations, dt) in state.jsonl as `ecu_in`, "
+                         "so the drive replays through the ECU bit for bit (scensim #25); large "
+                         "(see the PR), so off by default")
     ap.add_argument("--record-view", default="offroad", choices=("offroad", "road"),
                     help="with --record: the pictures' size and chase camera (`recorder.VIEWS`): "
                          "offroad (960 x 540, a high chase from behind and to the left) or road "
@@ -167,7 +173,11 @@ def main(argv=None):
     ap.add_argument("--wheels-topic", default="true", choices=("true", "false"),
                     help="publish /scensim/wheels (`wheels`: each ego wheel's ground and tire "
                          "state, DiagnosticArray, 20 Hz) on the ego's domain")
-    args = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
     from . import renamed
     gone = renamed.refused(os.environ)
     if gone:
@@ -256,6 +266,7 @@ def _serve(args, app, socket, run, watchdog, startup, surface_maps, preload, sta
                        ego_config=args.ego or None, ego_domain=args.ego_domain or None,
                        follow=bool(args.display and args.follow), surface_maps=surface_maps,
                        record=args.record or None, record_view=args.record_view,
+                       record_ecu_inputs=args.record_ecu_inputs,
                        state_dir=args.state_dir or None,
                        wheels_topic=args.wheels_topic == "true")
     # The first listed is preloaded last, so it is the one loaded when the bridge first asks.

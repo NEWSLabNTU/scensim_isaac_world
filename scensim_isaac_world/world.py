@@ -146,6 +146,7 @@ class IsaacWorld(InitialSpeeds, WorldBase):
 
     def __init__(self, physics_dt=1 / PHYSICS_HZ, ego_config=None, ego_domain=None, follow=False,
                  surface_maps=None, record=None, record_view="offroad", state_dir=None,
+                 record_ecu_inputs=False,
                  wheels_topic=True):
         """`surface_maps`: `{usd realpath: MapFiles}` (`surface_layer.register`; a
         `(surfaces.yaml, map origin)` pair is one too). `record`: a directory for each
@@ -157,6 +158,7 @@ class IsaacWorld(InitialSpeeds, WorldBase):
         self.follow = follow
         self.record = record
         self.record_view = record_view
+        self.record_ecu_inputs = record_ecu_inputs  # `ecu_in` in state.jsonl (scensim #25)
         self.recorder = None
         self.surface_maps = {k: MapFiles.of(v) for k, v in (surface_maps or {}).items()}
         self.state_dir = state_dir
@@ -973,7 +975,8 @@ class IsaacWorld(InitialSpeeds, WorldBase):
                 from .recorder import Recorder
 
                 self.recorder = Recorder(self.record, self.stage, ego, self.ego_rig, name,
-                                         self.surface, view=self.record_view)
+                                         self.surface, view=self.record_view,
+                                         ecu_inputs=self.record_ecu_inputs)
                 # Its cameras' first renders are as slow as the sensors': in the Spawn too
                 frames += self.recorder.warm_up(warm_step)
             log.info("spawned ego %r as PhysX vehicle %s (box %s at %s); sensors warm after %d "
