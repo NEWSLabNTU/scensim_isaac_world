@@ -2,13 +2,18 @@
 k * OFFSET_STEP further back, not on one run. The user's ruling (2026-12-04): `moves` is
 measured (k/n reported, no pass or fail) until the Isaac runs show its spread; not_lost,
 no_faster_than_the_car and no_rigid_limit hold in every run; fewer than MIN_STARTED started
-runs refuse the fixture. A case without `#k` is judged as before. No Isaac."""
+runs refuse the fixture. A case without `#k` is judged as before. Each run is a process of
+its own (133). No Isaac."""
+import csv
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from scensim_isaac_world.course import c6b_runs as c6b  # noqa: E402
 from scensim_isaac_world.course import fixture_drive as fd  # noqa: E402
 from scensim_isaac_world.course import rock_check as rc  # noqa: E402
 
@@ -48,16 +53,63 @@ def group(moved, refused=(), rigid=(), name="loose_15"):
 MOVED = [1.67, 0.066, 0.02, 0.3, 0.01, 0.5, 0.08, 0.03, 0.9, 0.12]  # 7 of 10 at least 5 cm
 
 
-class Cases(unittest.TestCase):
-    def test_c6b_runs_each_loose_fixture_ten_times_on_the_start_step(self):
-        self.assertEqual(fd.REPEATS, 10)
-        self.assertEqual(fd.OFFSET_STEP, 0.07)
-        for name in ("loose_15", "loose_8"):
-            self.assertEqual([c for c in fd.CASES_C6B if c.startswith(name + "@")],
-                             [f"{name}@11.11#{k}" for k in range(10)])
-        self.assertIn("embedded_15@11.11", fd.CASES_C6B)    # single run: it repeats to the digit
-        self.assertIn("boulder_35@2.78", fd.CASES_C6B)
-        self.assertEqual(len(fd.CASES_C6B), 22)
+class Runs(unittest.TestCase):
+    """133 (2026-12-04): the runs must be independent. RockStream writes a moved rock's pose
+    back to the data, and issue 122 saw a case's outcome change with the runs before it, so
+    every loose run is a fixture_drive process of its own: a clean world, the rock in place."""
+
+    def test_each_loose_run_is_a_process_of_its_own_on_the_start_step(self):
+        self.assertEqual((c6b.REPEATS, fd.OFFSET_STEP), (10, 0.07))
+        plan = c6b.plan()
+        self.assertEqual(plan[0], ("fixed", "embedded_15@11.11,boulder_35@2.78"))
+        loose = plan[1:]
+        self.assertEqual(loose, [(f"{n}-{k}", f"{n}@11.11#{k}")
+                                 for n in ("loose_15", "loose_8") for k in range(10)])
+        self.assertTrue(all("," not in cases for _, cases in loose))
+
+    def test_a_run_is_fixture_drive_on_c6b_with_its_cases_and_dir(self):
+        argv = c6b.command("/m", "/o", "sweep", ("loose_8-3", "loose_8@11.11#3"), ["--hz", "120"])
+        self.assertEqual(argv[1:3], ["-m", "scensim_isaac_world.course.fixture_drive"])
+        self.assertEqual(argv[3:], ["--map", "/m", "--out", os.path.join("/o", "loose_8-3"),
+                                    "--query", "sweep", "--fixtures", "c6b",
+                                    "--cases", "loose_8@11.11#3", "--hz", "120"])
+
+
+def write_run(d, cases, by, hz=60, query="raycast"):
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "cases.json"), "w") as f:
+        json.dump({"query": query, "physics_hz": hz, "px_travel": PX, "aib": "a1",
+                   "cases": cases}, f)
+    rs = [r for c in cases for r in by.get(c["case"], [])]
+    with open(os.path.join(d, "fixture.csv"), "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rs[0]))
+        w.writeheader()
+        w.writerows(rs)
+
+
+class ReadMany(unittest.TestCase):
+    def test_the_run_dirs_are_judged_as_one(self):
+        meta, by = group(MOVED)
+        with tempfile.TemporaryDirectory() as t:
+            dirs = []
+            for c in meta["cases"]:
+                dirs.append(os.path.join(t, c["case"].replace("@", "_")))
+                write_run(dirs[-1], [c], by)
+            out = rc.judge(*rc.read_many(dirs))
+        f, = out["fixtures"]
+        self.assertEqual((f["moves"], f["verdict"]), ("7/10", "measured"))
+
+    def test_runs_that_disagree_or_repeat_a_case_are_refused(self):
+        meta, by = group(MOVED[:2])
+        a, b = meta["cases"]
+        with tempfile.TemporaryDirectory() as t:
+            write_run(os.path.join(t, "a"), [a], by)
+            write_run(os.path.join(t, "b"), [b], by, hz=120)
+            write_run(os.path.join(t, "c"), [a], by)
+            with self.assertRaisesRegex(SystemExit, "physics_hz"):
+                rc.read_many([os.path.join(t, "a"), os.path.join(t, "b")])
+            with self.assertRaisesRegex(SystemExit, "loose_15@11.11#0.*twice"):
+                rc.read_many([os.path.join(t, "a"), os.path.join(t, "c")])
 
 
 class Share(unittest.TestCase):
