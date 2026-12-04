@@ -1,5 +1,5 @@
 """The ground an authored stage gives a collider (roadmap 091 W13; design note
-roboracer-indoor-twin.md 3.3), read with pxr alone: no Isaac app state, so a tool outside the
+components-and-stages.md 3.3), read with pxr alone: no Isaac app state, so a tool outside the
 world server (a map check, a training stage clone) reads a stage the same way.
 
 A map whose `isaac/world.yaml` says `authored: true` keeps what was authored in its stage. For

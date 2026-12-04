@@ -1,5 +1,5 @@
 """What an authored stage is, for a run's record and for the map check (roadmap 091 W15, W16;
-design roboracer-indoor-twin.md 3.4), read with pxr alone (no Isaac app state), as `authored`.
+design components-and-stages.md 3.4), read with pxr alone (no Isaac app state), as `authored`.
 
 `record` gives `provenance.stage`: every layer the stage composes (its layer stack, references,
 payloads) and every asset it resolves, each by the sha256 of its content, one sha256 over them

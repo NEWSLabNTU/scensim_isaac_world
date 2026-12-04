@@ -1,5 +1,5 @@
 """The minimal Lanelet2 loop of an authored field (scensim roadmap 091 W17; design
-roboracer-indoor-twin.md 3.1).
+components-and-stages.md 3.1).
 
 SSv2 needs a Lanelet2 map even when every entity is placed by WorldPosition. An indoor field has
 none, so this writes one: a single one-way lane along a closed centreline the user draws, in
