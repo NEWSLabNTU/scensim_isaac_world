@@ -295,8 +295,8 @@ def main():
                 flush_ms.append((time.perf_counter() - t1) * 1e3)
                 tiles.append(len(layer.road_colliders.coll) if layer.road_colliders else 0)
                 if layer.road_rocks is not None:
-                    seen_tiles.append(layer.road_rocks.seen_tiles)
-                    seen_rocks.append(layer.road_rocks.seen_rocks)
+                    seen_tiles.append(getattr(layer.road_rocks, "seen_tiles", 0))
+                    seen_rocks.append(getattr(layer.road_rocks, "seen_rocks", 0))
         out = {"query": a.query, "cars": a.cars, "physics_hz": a.hz,
                "physx_substeps": params.physx_substeps, "frames": len(frame_ms),
                "aib": os.environ.get("AIB_COMMIT", ""),
