@@ -41,7 +41,7 @@ from scensim_world_server.world import World as WorldBase
 
 from . import motion as body_motion, names, signals as signal_table, sky as scenario_sky
 from . import contacts as contact_rows, surfaces, wheels as wheel_topic
-from . import vehicle_assets
+from . import run_seed, vehicle_assets
 from . import walkers as walker_gait
 from .catalogue import check_ego, ego_body, ego_model, load_ego
 from . import road_layer
@@ -302,6 +302,7 @@ class IsaacWorld(InitialSpeeds, WorldBase):
         usd = names.requested_usd(usd, request.map_dir if request is not None else None)
         self._load_env(usd, ground_paths)
         self._load_signals(list(signals))
+        return run_seed.report(request)
 
     @staticmethod
     def _projector(request):
