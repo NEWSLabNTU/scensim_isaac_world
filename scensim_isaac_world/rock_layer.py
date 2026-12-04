@@ -13,7 +13,13 @@ rest with the vehicles, once a frame (`update`):
 - a loose rock asleep (rigidBodyEnabled off: a static collider, no pose sync) until a vehicle
   will touch it (on its tire tracks, or between them if it reaches the underbody;
   ACTIVE_BEHIND behind to ACTIVE_S of travel ahead), and asleep again once at rest where it
-  lies; a tile leaving the window writes its loose rocks' poses back.
+  lies; a tile leaving the window writes its loose rocks' poses back;
+- beyond ROCK_REACH, out to SEE_REACH, each tile's rocks (loose ones too) one render-only mesh
+  at the data's poses: no collider, in no group, so the sensors see a rock before a stopping
+  distance (scensim #37, the user's option B: 62.5 m at 50 km/h, 82.2 m at 60) while PhysX
+  holds only what a wheel can reach. A tile entering ROCK_REACH hands its loose rocks over to
+  their prims at the poses they were drawn at, drawing those still waiting for a prim
+  (PRIMS_PER_FRAME) until theirs is made; one leaving it is drawn from the poses written back.
 
 The stage's cost grows with its prims, not their triangles (8531 rock prims took 16 ms a frame
 in rock_field.py; the window holds about 200). Each streamed collider is put in its collision
@@ -36,6 +42,9 @@ log = logging.getLogger("scensim_isaac_world")
 COLLISION_REACH = 32.0  # m around a vehicle with collision tiles
 COLLISION_STEP = 2  # every second 5 cm sample: 10 cm (p99 2.5 mm from the tire's height)
 ROCK_REACH = 32.0  # m around a vehicle with rock prims (1.4 s at 80 km/h)
+# m around a vehicle whose rocks are drawn, render-only beyond ROCK_REACH (scensim #37): 60 km/h's
+# stopping distance (82.2 m at 2.5 m/s^2, a second's reaction and 10 m) and a tile
+SEE_REACH = 96.0
 # awake only where a vehicle will touch it: from ACTIVE_BEHIND behind to ACTIVE_S of travel
 # (at least ACTIVE_MIN) ahead of its front, on its tire tracks, and between them only a rock
 # tall enough to reach its underbody (a small one passes under the car, as on a real road).
@@ -312,6 +321,10 @@ class RockStream:
         self.made, self.reused, self.prewarmed = 0, 0, 0
         self.reserved, self.reserved_for, self.prewarm_ms = {}, 0, []  # reserve()'s
         self.prim_ms = []
+        # scensim #37: tile -> its rocks' render-only mesh between ROCK_REACH and SEE_REACH (or
+        # None, no rocks), and tile -> the render-only mesh of its loose rocks still waiting for
+        # their prims after it entered ROCK_REACH
+        self.seen, self.handover = {}, {}
         if prewarm:
             self.prewarm()
 
@@ -402,14 +415,75 @@ class RockStream:
                            Vt.IntArray.FromNumpy(np.full(len(f), 3, np.int32)), "none")
                 self._group(self.static_g, path, True)
             self.win[k] = path
-            self.queue.extend(i for i in ids if self.dyn[i])
+            loose = [i for i in ids if self.dyn[i]]
+            self.queue.extend(loose)
+            if self.seen.get(k):  # scensim #37: drawn until now, its loose rocks still so
+                self.stage.RemovePrim(self.seen[k])  # until their prims are made
+                waiting = [i for i in loose if self.paths[i] is None]
+                if waiting:
+                    self.handover[k] = self._render_mesh("h", k, waiting)
+            self.seen.pop(k, None)
             self.prim_ms.append((time.perf_counter() - t0) * 1e3)
+        self._stream_seen(xs, ys, points, want)
         made = 0
         while self.queue and made < PRIMS_PER_FRAME:
             i = self.queue.pop(0)
             if self.paths[i] is None and any(i in self.loaded[k] for k in self.win):
                 self._rock_prim(i)
                 made += 1
+        left = False
+        for k, path in list(self.handover.items()):
+            if k not in self.win or all(self.paths[i] is not None
+                                        for i in self.loaded[k] if self.dyn[i]):
+                self.stage.RemovePrim(path)
+                del self.handover[k]
+                left = left or k not in self.win
+        if left:  # a tile that left before its prims were made: drawn as seen this frame
+            self._stream_seen(xs, ys, points, want)
+
+    def _stream_seen(self, xs, ys, points, want):
+        """scensim #37: the tiles within SEE_REACH whose rocks are placed and that are not in the
+        physical window (`want`) drawn render-only, at the data's poses (a tile that just left
+        the window has written its loose rocks back); the others' meshes removed."""
+        d = self.layer.detail
+        see = {k for k in d.tiles_near(xs, ys, SEE_REACH) if k not in want
+               and k not in self.win and d.extra(*k) is not None} if points else set()
+        for k in [k for k in self.seen if k not in see]:
+            if self.seen[k]:
+                self.stage.RemovePrim(self.seen[k])
+            del self.seen[k]
+        for k in see - set(self.seen):
+            if k in self.handover:
+                continue  # its loose rocks are still drawn there; seen from the next frame
+            if k not in self.loaded:
+                self._load(k)
+            ids = self.loaded[k]
+            self.seen[k] = self._render_mesh("v", k, ids) if ids else None
+
+    def _render_mesh(self, kind, k, ids):
+        """Rocks `ids` as one render-only mesh at their data poses: drawn, no collider, in no
+        group (scensim #37). Its path."""
+        from pxr import UsdGeom, Vt
+
+        rs = self.layer.rocks
+        v, f = rk.merged_posed([rs.rocks[i] for i in ids], rs.pos[ids], rs.quat[ids])
+        self.serial = next_serial()
+        path = f"{ROOT}/{kind}_{k[0]}_{k[1]}_{self.serial}".replace("-", "m")
+        m = UsdGeom.Mesh.Define(self.stage, path)
+        m.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(v.astype(np.float32)))
+        m.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(f.ravel().astype(np.int32)))
+        m.CreateFaceVertexCountsAttr(Vt.IntArray.FromNumpy(np.full(len(f), 3, np.int32)))
+        return path
+
+    @property
+    def seen_tiles(self):
+        """The render-only rock meshes held (scensim #37's budget)."""
+        return sum(1 for p in self.seen.values() if p)
+
+    @property
+    def seen_rocks(self):
+        """The rocks drawn render-only (scensim #37's budget)."""
+        return sum(len(self.loaded[k]) for k, p in self.seen.items() if p)
 
     def _in_band(self, p):
         """Whether map point p lies on a corridor's carriageway or shoulder (+ BAND_MARGIN)."""
@@ -736,12 +810,15 @@ class RockStream:
 
     def remove(self):
         for path in [p for p in self.paths if p] + \
-                [p for p in self.win.values() if p] + [p for v in self.pool.values() for p in v]:
+                [p for p in self.win.values() if p] + [p for v in self.pool.values() for p in v] + \
+                [p for p in self.seen.values() if p] + list(self.handover.values()):
             self.stage.RemovePrim(path)
         if self.own_colliders:
             self.colliders.remove()
         self.pool.clear()
         self.win.clear()
+        self.seen.clear()
+        self.handover.clear()
         self.paths = [None] * len(self.paths)
         self.active.clear()
         self.settling.clear()
