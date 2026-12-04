@@ -23,7 +23,15 @@ From the run's `fixture.csv` (one row a PhysX step) and `cases.json`, the front-
 A case whose start check failed is refused. The rocks in the data, in the stage and awake are
 reported per case (133: measured, not inferred).
 
-    python3 -m scensim_isaac_world.course.rock_check <run dir> [--map <map dir>] [--json out]
+A loose fixture run from several starts (cases `name@speed#k`, scensim #36) is reported over its
+runs, under `fixtures`: `moves` is measured, its share k/n of the started runs with each run's
+move and start and their min, median and max, and no pass or fail until the Isaac runs show its
+spread (the user's ruling, 2026-12-04); not_lost, no_faster_than_the_car and no_rigid_limit
+hold in every run, or the fixture fails; fewer than MIN_STARTED started runs refuse it. Such a
+run's own verdict is `measured`, or `failed` on one of those three. A case without `#k` is
+judged on its one run as above.
+
+    python3 -m scensim_isaac_world.course.rock_check <run dir>... [--map <map dir>] [--json out]
 """
 import argparse
 import csv
@@ -41,6 +49,8 @@ MOVED = 0.05  # m
 LOST_R, LOST_Z = 20.0, 0.1  # m
 STOP_V, STOP_S = 0.5, 3.0  # m/s, s
 COVER = 2.0
+MIN_STARTED = 8  # of a loose fixture's runs (scensim #36: N = 10)
+EVERY_RUN = ("not_lost", "no_faster_than_the_car", "no_rigid_limit")
 # R0's quarter car (C6a's constants) at 11.11 m/s over embedded_15 as placed: J and peak
 REF_J, REF_PEAK = 653.9, 25482.6
 R4_PEAK = 57.5e3
@@ -54,6 +64,29 @@ def read(run):
         for r in csv.DictReader(f):
             if r["load0"] != "":
                 by.setdefault(r["case"], []).append(r)
+    return meta, by
+
+
+SAME = ("query", "physics_hz", "px_travel", "aib")
+
+
+def read_many(runs):
+    """Several run directories (`c6b_runs`: a process a run) as one run: the same query,
+    rate, travel and aib in each, and no case in two of them."""
+    meta, by = None, {}
+    for run in runs:
+        m, b = read(run)
+        if meta is None:
+            meta = dict(m, cases=list(m["cases"]))
+        else:
+            for k in SAME:
+                if m.get(k) != meta.get(k):
+                    raise SystemExit(f"{run}: {k} {m.get(k)!r}, the first run's {meta.get(k)!r}")
+            meta["cases"] += m["cases"]
+        for c in m["cases"]:
+            if sum(1 for x in meta["cases"] if x["case"] == c["case"]) > 1:
+                raise SystemExit(f"{run}: case {c['case']} twice")
+        by.update(b)
     return meta, by
 
 
@@ -192,18 +225,50 @@ def placement(map_dir):
     return out, items
 
 
+def repeat(case):
+    """(fixture@speed, k) of a run from several starts (`name@speed#k`), else None."""
+    head, sep, k = case.partition("#")
+    return (head, int(k)) if sep and k else None
+
+
+def over_runs(head, runs):
+    """A loose fixture over its runs ([(k, the run's result)], by k): `moves` measured."""
+    started = [(k, r) for k, r in runs if r["verdict"] != "refused"]
+    moved = [r["moved_m"] for _, r in started if "moved_m" in r]
+    f = {"fixture": head.split("@")[0], "speed": float(head.split("@")[1]), "runs": len(runs),
+         "started": len(started)}
+    if len(started) < MIN_STARTED:
+        f.update(verdict="refused",
+                 message=f"{len(started)} of {len(runs)} runs started, under {MIN_STARTED}")
+        return f
+    k_moves = sum(1 for _, r in started if r.get("items", {}).get("moves"))
+    every = {i: all(r.get("items", {}).get(i, False) for _, r in started) for i in EVERY_RUN}
+    f.update(moves=f"{k_moves}/{len(started)}", moves_share=k_moves / len(started),
+             moved_m=moved, start_s=[round(float(r["start_s"]), 3) for _, r in started],
+             moved_min=round(float(np.min(moved)), 3) if moved else None,
+             moved_median=round(float(np.median(moved)), 3) if moved else None,
+             moved_max=round(float(np.max(moved)), 3) if moved else None,
+             items_every_run=every,
+             verdict="measured" if all(every.values()) else "failed")
+    return f
+
+
 def judge(meta, by, map_dir=None):
     dt = 1.0 / meta["physics_hz"]
     px = meta["px_travel"]
-    res, ok = [], True
+    res, ok, groups = [], True, {}
     for info in meta["cases"]:
         case, name = info["case"], info["fixture"]
+        rep = repeat(case) if name.startswith("loose") else None
         r = {"case": case}
         rs = by.get(case, [])
         if not info.get("start_ok") or not rs:
             r.update(verdict="refused", message=f"start check: {info.get('start_speed')} m/s")
             res.append(r)
-            ok = False
+            if rep:
+                groups.setdefault(rep[0], []).append((rep[1], r))
+            else:
+                ok = False
             continue
         if name == "embedded_15":
             m, items = embedded(rs, info, dt, px)
@@ -212,38 +277,48 @@ def judge(meta, by, map_dir=None):
         else:
             m, items = boulder(rs, info, dt, px)
         items = {k: bool(v) for k, v in items.items()}
-        r.update(m, items=items, rocks=rocks_seen(rs),
-                 verdict="passed" if all(items.values()) else "failed")
-        ok = ok and r["verdict"] == "passed"
+        r.update(m, items=items, rocks=rocks_seen(rs))
+        if rep:
+            r.update(start_s=info.get("start_s"),
+                     verdict="measured" if all(items.get(i, False) for i in EVERY_RUN)
+                     else "failed")
+            groups.setdefault(rep[0], []).append((rep[1], r))
+        else:
+            r["verdict"] = "passed" if all(items.values()) else "failed"
+            ok = ok and r["verdict"] == "passed"
         res.append(r)
+    fixtures = [over_runs(h, sorted(g, key=lambda x: x[0])) for h, g in groups.items()]
+    ok = ok and all(f["verdict"] == "measured" for f in fixtures)
     out = {"query": meta["query"], "aib": meta.get("aib", ""), "physics_hz": meta["physics_hz"],
-           "cases": res}
+           "cases": res, "fixtures": fixtures}
     if map_dir:
         p, items = placement(map_dir)
         items = {k: bool(v) for k, v in items.items()}
         out["placement"] = dict(p, items=items,
                                 verdict="passed" if all(items.values()) else "failed")
         ok = ok and out["placement"]["verdict"] == "passed"
-    out["verdict"] = "passed" if ok else "failed"
+    out["verdict"] = ("failed" if not ok else "measured" if fixtures else "passed")
     return out
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run")
+    ap.add_argument("run", nargs="+", help="a run directory, or c6b_runs' run directories")
     ap.add_argument("--map")
     ap.add_argument("--json")
     a = ap.parse_args()
-    out = judge(*read(a.run), map_dir=a.map)
+    out = judge(*read_many(a.run), map_dir=a.map)
     for r in out["cases"]:
         print(json.dumps(r))
+    for f in out["fixtures"]:
+        print(json.dumps({"fixture": f}))
     if "placement" in out:
         print(json.dumps({"placement": out["placement"]}))
     print(json.dumps({"verdict": out["verdict"], "query": out["query"], "aib": out["aib"]}))
     if a.json:
         json.dump(out, open(a.json, "w"), indent=1)
-    return 0 if out["verdict"] == "passed" else 1
+    return 0 if out["verdict"] in ("passed", "measured") else 1
 
 
 if __name__ == "__main__":
