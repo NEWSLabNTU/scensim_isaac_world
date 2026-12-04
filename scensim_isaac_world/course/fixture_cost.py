@@ -11,10 +11,12 @@ the first GUARD_FRAMES (the first tiles around the cars) takes longer, or a rock
 base road (issue 123's self-check). The guard drives the whole course: at least FRAMES frames
 and until the lead car is END_MARGIN from the course's end, and fails when it never gets there
 (issue 145: 400 frames ended at 280 m of Haruna's 1527, before the first base contact, at
-about 282 m). Writes `cost.json`:
+about 282 m). `--render WxH` (scensim #37) renders each frame once through a camera on the
+lead car, so the frame cost includes drawing the rocks out to 96 m. Writes `cost.json`:
 
     python -m scensim_isaac_world.course.fixture_cost --map <map dir> --out <dir>
         [--query raycast|sweep] [--cars 1|2|4] [--follow] [--road <road_detail.yaml>] [--guard-ms N]
+        [--render WxH]
 """
 import argparse
 import dataclasses
@@ -109,6 +111,48 @@ def pct(xs, q):
     return float(np.percentile(np.asarray(xs), q)) if len(xs) else None
 
 
+def parse_render(s):
+    """`--render`'s resolution: None for "" (no rendering, as before), else (width, height)."""
+    if s == "":
+        return None
+    w, sep, h = s.partition("x")
+    if not (sep and w.isdigit() and h.isdigit() and int(w) > 0 and int(h) > 0):
+        raise ValueError(f"--render {s!r}: expected WxH, e.g. 1920x1080")
+    return int(w), int(h)
+
+
+def render_steps(sub, on):
+    """Which of a frame's `sub` physics steps render: the last one, when rendering is on (the
+    world server renders its sensors once a frame, scensim #37)."""
+    return [on and k == sub - 1 for k in range(sub)]
+
+
+CAMERA_MOUNT = (1.5, 0.0, 1.4)  # m in the car's frame: behind the windscreen, looking ahead
+CAMERA_HFOV = 74.5              # deg, the Model 3 rig's front camera
+
+
+def add_camera(stage, vehicle_path, size):
+    """One RGB camera on the car at `vehicle_path`, rendered through a render product with an
+    rgb annotator, as aib's Camera does. Returns the annotator."""
+    import omni.replicator.core as rep
+    from aib.sensing import APERTURE_MM, USD_CAMERA_IN_LINK
+    from pxr import Gf, UsdGeom
+
+    mount = UsdGeom.Xform.Define(stage, f"{vehicle_path}/cost_camera_mount")
+    mount.AddTranslateOp().Set(Gf.Vec3d(*CAMERA_MOUNT))
+    cam = UsdGeom.Camera.Define(stage, f"{vehicle_path}/cost_camera_mount/camera")
+    cam.AddOrientOp(precision=UsdGeom.XformOp.PrecisionDouble).Set(Gf.Quatd(*USD_CAMERA_IN_LINK))
+    w, h = size
+    cam.CreateHorizontalApertureAttr(APERTURE_MM)
+    cam.CreateVerticalApertureAttr(APERTURE_MM * h / w)
+    cam.CreateFocalLengthAttr(APERTURE_MM / (2 * math.tan(math.radians(CAMERA_HFOV) / 2)))
+    cam.CreateClippingRangeAttr(Gf.Vec2f(0.1, 1000.0))
+    product = rep.create.render_product(str(cam.GetPath()), resolution=(w, h))
+    annotator = rep.AnnotatorRegistry.get_annotator("rgb")
+    annotator.attach([product.path])
+    return annotator
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--map", required=True)
@@ -126,7 +170,11 @@ def main():
                     "<map dir>/road_detail.yaml); default: the course's course/road_detail.yaml")
     ap.add_argument("--follow", action="store_true",
                     help="drive along the centreline, not the straight first-to-last line")
+    ap.add_argument("--render", default="", metavar="WxH",
+                    help="render each frame once, on its last physics step, through one RGB "
+                    "camera on the lead car at this resolution (scensim #37); default: no rendering")
     a = ap.parse_args()
+    size = parse_render(a.render)
     os.makedirs(a.out, exist_ok=True)
 
     from scensim_isaac_world import road_layer, surfaces
@@ -191,6 +239,9 @@ def main():
             cars.append({"veh": veh, "state": State(), "lane": lane, "i": 0.0,
                          "cmd": Command(received=True, gear=GEAR_DRIVE)})
             layer.placed(veh.path, pose)  # its tiles and rocks before the first step (issue 142)
+        annotator = add_camera(stage, cars[-1]["veh"].path, size) if size else None
+        renders = render_steps(SUB, size is not None)
+        seen_tiles, seen_rocks = [], []
 
         t, frame_ms, contact_ms, flush_ms, tiles, first_ms = 0.0, [], [], [], [], []
         lead = max(START + GAP * (k // 2) + GAP / 2 * (k % 2) for k in range(a.cars))
@@ -222,11 +273,11 @@ def main():
                                                  + 1.5 * (vref - vel) + 0.5 * c["i"]))
             n0 = len(layer.road.cost_ms)
             t0 = time.perf_counter()
-            for _ in range(SUB):
+            for render in renders:
                 for c in cars:
                     c["veh"].apply(c["cmd"], dt, c["state"])
                 layer.place([c["veh"] for c in cars], dt)
-                world.step(render=False)
+                world.step(render=render)
                 if layer.road_rocks is not None:  # issue 123's self-check
                     layer.road_rocks.check_base(sim.get_contact_report()[0], dt)
                 layer.begin_step()
@@ -243,6 +294,9 @@ def main():
                 contact_ms.append(sum(layer.road.cost_ms[n0:]))
                 flush_ms.append((time.perf_counter() - t1) * 1e3)
                 tiles.append(len(layer.road_colliders.coll) if layer.road_colliders else 0)
+                if layer.road_rocks is not None:
+                    seen_tiles.append(layer.road_rocks.seen_tiles)
+                    seen_rocks.append(layer.road_rocks.seen_rocks)
         out = {"query": a.query, "cars": a.cars, "physics_hz": a.hz,
                "physx_substeps": params.physx_substeps, "frames": len(frame_ms),
                "aib": os.environ.get("AIB_COMMIT", ""),
@@ -259,7 +313,11 @@ def main():
                "s_end": [round(line.s_of(c["state"].position[:2]), 1) for c in cars],
                "course_m": round(line.length, 1), "course_end": reached,
                "first_frames_ms_max": round(max(first_ms), 1),
-               "base_contacts": len(layer.road_rocks.base_hits) if layer.road_rocks else 0}
+               "base_contacts": len(layer.road_rocks.base_hits) if layer.road_rocks else 0,
+               "render": a.render,
+               "rgb_shape": list(np.asarray(annotator.get_data()).shape) if annotator else [],
+               "seen_tiles_mean": round(float(np.mean(seen_tiles)), 1) if seen_tiles else 0.0,
+               "seen_rocks_mean": round(float(np.mean(seen_rocks)), 1) if seen_rocks else 0.0}
         print(f"fixture_cost: {json.dumps(out)}", flush=True)
         json.dump(out, open(os.path.join(a.out, "cost.json"), "w"), indent=1)
         if a.guard_ms is not None:  # issue 128's guard
