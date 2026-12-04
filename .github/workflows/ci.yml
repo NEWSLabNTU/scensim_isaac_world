@@ -33,7 +33,13 @@ defaults:
   run:
     shell: bash
 
+# scensim #88: OpenBLAS 0.3.20 (the image's, Ubuntu 22.04's) runs a wrong-result DGEMM kernel
+# ("Cooperlake") on some recent Intel runners (a Xeon 6973P-C: every float64 numpy matmul
+# wrong). One kernel, right on every runner, as scensim's CI pins it; scripts/blas_check.py,
+# a byte-identical copy of scensim's (scensim checks the copies match, #108), checks it on each
+# runner with numpy before its tests
 env:
+  OPENBLAS_CORETYPE: Haswell
   PYTHONNOUSERSITE: "1"
   PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
   # numpy's threaded OpenBLAS spins on idle threads: on a lab host 80 min of system time for a
@@ -56,6 +62,8 @@ jobs:
           submodules: recursive
       - name: Image
         run: cat /etc/scensim-ci-versions
+      - name: BLAS check (scensim #88)
+        run: python3 -I scripts/blas_check.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Unit tests
         run: |
           set -e
@@ -89,6 +97,8 @@ jobs:
           submodules: recursive
       - name: Image
         run: cat /etc/scensim-ci-versions
+      - name: BLAS check (scensim #88)
+        run: python3 -I scripts/blas_check.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: colcon build at the deps/ pins
         run: |
           set -e
