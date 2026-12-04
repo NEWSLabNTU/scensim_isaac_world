@@ -776,7 +776,7 @@ def peak_mu(table: ClassTable, s: Surface, condition: RoadCondition, speed):
     return condition.friction_scale * mu / table[table.reference].mu
 
 
-def applied_condition(surface_map, condition, zone_ids=()):
+def applied_condition(surface_map, condition, zone_ids=(), named=None):
     """`ROAD_CONDITION_APPLIED` (092 K9f-a): the road state `surface_map` and `condition` (a
     SurfaceLayer's `map` and `condition` after `set_condition`) apply, as the world protocol's
     reply has it: the world-wide scale and wetness, and for each of `zone_ids` its class, its
@@ -785,7 +785,9 @@ def applied_condition(surface_map, condition, zone_ids=()):
     wetness times the scale (`ZoneApplied.mu`; at rest: hydroplaning's speed factor and the
     standing water's level are not in it). A zone with no class of its own reads back class ""
     and mu 0: the ground's labels decide its class there, so there is none to read back. An
-    id the map does not have is a SurfaceError (set_condition refused it already)."""
+    id the map does not have is a SurfaceError (set_condition refused it already).
+    `surface_map` in the reply (SURFACE_MAP_APPLIED, scensim #30): `named`, the layer's named
+    map in use (`SurfaceLayer.named`), "" for the map's own."""
     zones = {z.id: z for z in surface_map.zones}
     missing = [z for z in zone_ids if z not in zones]
     if missing:
@@ -802,7 +804,7 @@ def applied_condition(surface_map, condition, zone_ids=()):
             cls, mu = z.cls, c.mu * c.wet[WETNESS.index(wetness)] * condition.friction_scale
         out[zid] = {"surface_class": cls, "wetness": wetness, "water_depth": depth, "mu": mu}
     return {"friction_scale_factor": condition.friction_scale, "wetness": condition.wetness,
-            "zones": out}
+            "zones": out, "surface_map": named or ""}
 
 
 def graph_at(graph, slip):
