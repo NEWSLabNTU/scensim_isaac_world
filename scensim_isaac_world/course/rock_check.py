@@ -24,12 +24,13 @@ A case whose start check failed is refused. The rocks in the data, in the stage 
 reported per case (133: measured, not inferred).
 
 A loose fixture run from several starts (cases `name@speed#k`, scensim #36) is reported over its
-runs, under `fixtures`: `moves` is measured, its share k/n of the started runs with each run's
-move and start and their min, median and max, and no pass or fail until the Isaac runs show its
-spread (the user's ruling, 2026-12-04); not_lost, no_faster_than_the_car and no_rigid_limit
-hold in every run, or the fixture fails; fewer than MIN_STARTED started runs refuse it. Such a
-run's own verdict is `measured`, or `failed` on one of those three. A case without `#k` is
-judged on its one run as above.
+runs, under `fixtures`: `moves` is judged on its share k/n of the started runs, reported with
+each run's move and start and their min, median and max. It passes when the rock moved at least
+MOVED in at least MOVES_BAR of them (the user's bar B, 2026-12-05, set from the ten-run spread
+measured first). not_lost, no_faster_than_the_car and no_rigid_limit hold in every run, or the
+fixture fails; fewer than MIN_STARTED started runs refuse it. Such a run's own verdict is
+`measured` (its moves alone judges nothing), or `failed` on one of those three. A case without
+`#k` is judged on its one run as above.
 
     python3 -m scensim_isaac_world.course.rock_check <run dir>... [--map <map dir>] [--json out]
 """
@@ -50,6 +51,7 @@ LOST_R, LOST_Z = 20.0, 0.1  # m
 STOP_V, STOP_S = 0.5, 3.0  # m/s, s
 COVER = 2.0
 MIN_STARTED = 8  # of a loose fixture's runs (scensim #36: N = 10)
+MOVES_BAR = 0.3  # the share of started runs that must move the rock MOVED (scensim #36, bar B)
 EVERY_RUN = ("not_lost", "no_faster_than_the_car", "no_rigid_limit")
 # R0's quarter car (C6a's constants) at 11.11 m/s over embedded_15 as placed: J and peak
 REF_J, REF_PEAK = 653.9, 25482.6
@@ -232,7 +234,7 @@ def repeat(case):
 
 
 def over_runs(head, runs):
-    """A loose fixture over its runs ([(k, the run's result)], by k): `moves` measured."""
+    """A loose fixture over its runs ([(k, the run's result)], by k): `moves` against the bar."""
     started = [(k, r) for k, r in runs if r["verdict"] != "refused"]
     moved = [r["moved_m"] for _, r in started if "moved_m" in r]
     f = {"fixture": head.split("@")[0], "speed": float(head.split("@")[1]), "runs": len(runs),
@@ -249,7 +251,9 @@ def over_runs(head, runs):
              moved_median=round(float(np.median(moved)), 3) if moved else None,
              moved_max=round(float(np.max(moved)), 3) if moved else None,
              items_every_run=every,
-             verdict="measured" if all(every.values()) else "failed")
+             moves_passes=k_moves / len(started) >= MOVES_BAR,
+             verdict="passed" if all(every.values()) and k_moves / len(started) >= MOVES_BAR
+             else "failed")
     return f
 
 
@@ -288,7 +292,7 @@ def judge(meta, by, map_dir=None):
             ok = ok and r["verdict"] == "passed"
         res.append(r)
     fixtures = [over_runs(h, sorted(g, key=lambda x: x[0])) for h, g in groups.items()]
-    ok = ok and all(f["verdict"] == "measured" for f in fixtures)
+    ok = ok and all(f["verdict"] == "passed" for f in fixtures)
     out = {"query": meta["query"], "aib": meta.get("aib", ""), "physics_hz": meta["physics_hz"],
            "cases": res, "fixtures": fixtures}
     if map_dir:
@@ -297,7 +301,7 @@ def judge(meta, by, map_dir=None):
         out["placement"] = dict(p, items=items,
                                 verdict="passed" if all(items.values()) else "failed")
         ok = ok and out["placement"]["verdict"] == "passed"
-    out["verdict"] = ("failed" if not ok else "measured" if fixtures else "passed")
+    out["verdict"] = "passed" if ok else "failed"
     return out
 
 
@@ -318,7 +322,7 @@ def main():
     print(json.dumps({"verdict": out["verdict"], "query": out["query"], "aib": out["aib"]}))
     if a.json:
         json.dump(out, open(a.json, "w"), indent=1)
-    return 0 if out["verdict"] in ("passed", "measured") else 1
+    return 0 if out["verdict"] == "passed" else 1
 
 
 if __name__ == "__main__":
