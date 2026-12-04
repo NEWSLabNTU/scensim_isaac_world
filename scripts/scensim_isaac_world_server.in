@@ -5,6 +5,7 @@
 #                      --follow <true|false|editor> --render <auto|window|headless> [--record=<dir>]
 #                      [--record-view <offroad|road>] [--physics-hz <Hz>]
 #                      [--state-dir=<dir>] [--wheels-topic <true|false>]
+#                      [--world-bind=<host>]
 #                      [--ros-args ...]
 #
 # The world server is Python 3.12 in Isaac's venv with Isaac's own ROS 2 libraries
@@ -29,7 +30,7 @@ else
     isaac_env="$(cd "$(dirname "$0")/../.." && pwd)/share/scensim_isaac_world/scripts/isaac_env.sh"
 fi
 port=5590; ego=default; ego_domain=0; world=none; follow=false; render=auto; record=""; record_view=offroad; physics_hz=60
-state_dir=""; wheels_topic=true
+state_dir=""; wheels_topic=true; world_bind=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --ros-args) break ;;
@@ -44,6 +45,7 @@ while [ $# -gt 0 ]; do
         --physics-hz) physics_hz="$2"; shift 2 ;;
         --state-dir=*) state_dir="${1#--state-dir=}"; shift ;;
         --wheels-topic) wheels_topic="$2"; shift 2 ;;
+        --world-bind=*) world_bind="${1#--world-bind=}"; shift ;;
         *) echo "scensim_isaac_world_server: unknown argument '$1'" >&2; exit 2 ;;
     esac
 done
@@ -66,6 +68,8 @@ esac
 [ -n "$record" ] && args+=(--record "$record" --record-view "$record_view")
 args+=(--physics-hz "$physics_hz")
 [ -n "$state_dir" ] && args+=(--state-dir "$state_dir")
+# empty: the world server's WORLD_BIND, else 127.0.0.1
+[ -n "$world_bind" ] && args+=(--world-bind "$world_bind")
 case "$wheels_topic" in
     true|1) ;;
     false|0) args+=(--wheels-topic false) ;;

@@ -42,9 +42,11 @@ dies) as the node `scensim_isaac_world`. Its arguments:
 | `render` | `auto` | `auto` (a window on `DISPLAY` when set, unless `ISAAC_HEADLESS=1`), `window` or `headless` |
 | `state_dir` | empty | where the server writes for a map, and a project's own map files: `<state_dir>/<map>/`; empty: the map directory |
 | `wheels_topic` | `true` | publish `/scensim/wheels` on the ego's domain |
+| `world_bind` | empty | the host the world REP binds; empty: `WORLD_BIND`, else `127.0.0.1` ("Another machine", below) |
 
-Host settings come from the environment: `ISAAC_PORT` (the REP port on 127.0.0.1, default
-5590), `EGO_ROS_DOMAIN_ID` (the ego's ROS domain, default 1, over the ego config's),
+Host settings come from the environment: `ISAAC_PORT` (the REP port on the bind host, default
+5590), `WORLD_BIND` (that host, under `world_bind:=`), `EGO_ROS_DOMAIN_ID` (the ego's ROS
+domain, default 1, over the ego config's),
 `DISPLAY`, `ISAAC_HEADLESS`, `ISAAC_ROOT`, `CYCLONEDDS_URI` (the ego stack's DDS),
 `SCENSIM_CARLA_USD` (the CARLA USD set's root; `CARLA_USD` is read when it is not set),
 `SCENSIM_ISAAC_DIR` (a developer's source tree to run instead of the installed package;
@@ -52,6 +54,18 @@ unset, the wrappers run the package under their own prefix and find the protocol
 aib, sim_vehicle_spec and sim_vehicle_ecu in the prefixes the launch ran under; one no
 prefix has, as aib on a simulation-only host's source build, comes from this checkout's
 `deps/` while the install is where it was built, never in a relocated install).
+
+### Another machine
+
+The world REP binds `127.0.0.1` by default. `world_bind:=<host>` (or `WORLD_BIND`, scensim's
+host setting `world.bind`, as for the CARLA world server; scensim #86) binds it to another
+address, either this host's LAN address or `0.0.0.0`. A bridge on another machine can then
+drive this Isaac Sim (`world_endpoint:=tcp://<host>:<port>` there). Only the world protocol
+moves. The ego's sensors and vehicle interface stay ROS topics in the ego's domain on this host
+(aib). A non-loopback bind logs a `WARNING`. The protocol has no authentication, so use it only
+on a trusted, isolated LAN, never a routed or shared network. A remote client that dies without
+releasing the world holds it until its lease ends (15 s): its process can only be checked on
+its own host.
 
 ### Names, not paths
 

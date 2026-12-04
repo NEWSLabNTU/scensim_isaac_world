@@ -9,12 +9,13 @@
         scensim_isaac_world scensim_isaac_world.launch.xml [ego:=default|none|<yaml>] \
         [world:=<world>[,<world>...]] [follow:=true|editor] [render:=auto|window|headless] [record:=<dir>]
         [record_view:=offroad|road] [physics_hz:=60] [state_dir:=<dir>] [wheels_topic:=true|false]
+        [world_bind:=<host>]
 
     FLAGS are the play_launch options web-addr 127.0.0.1:<SCENSIM_WEB_PORT+5> (8085) and log-dir play_log/isaac
     (each with a double-hyphen prefix, which an XML comment cannot contain); `just isaac-world`
     runs exactly this.
 
-  Host settings come from the environment: ISAAC_PORT (REP port on 127.0.0.1, default 5590;
+  Host settings come from the environment: ISAAC_PORT (REP port on world_bind, default 5590;
   `just run` gives scensim the same), EGO_ROS_DOMAIN_ID (the ego's ROS domain, default 1: the ego
   stack's, over the ego config's), SCENSIM_CARLA_USD (the CARLA USD set's root: world files may name
   it as ${SCENSIM_CARLA_USD}, and course worlds find their props through it), DISPLAY (Isaac's window, render auto or window),
@@ -47,6 +48,9 @@
   <arg name="wheels_topic" default="true"
        description="true: publish /scensim/wheels on the ego's domain (diagnostic_msgs/DiagnosticArray, one status per ego wheel: class, zone, friction, slip_ratio, slip_angle, sinkage, normal_load; 20 Hz of sim time)"/>
 
+  <arg name="world_bind" default=""
+       description="the host the world REP binds (world.bind): empty = WORLD_BIND, else 127.0.0.1; another address serves the world protocol, which has no authentication, beyond this host: a trusted, isolated LAN only"/>
+
   <!-- The node, its DISPLAY check before it starts, and the end of the launch on its usage
        error (exit 2) instead of a respawn loop: world_server.launch.py (csb issue 044). -->
   <include file="$(find-pkg-share scensim_isaac_world)/launch/world_server.launch.py">
@@ -59,5 +63,6 @@
     <arg name="physics_hz" value="$(var physics_hz)"/>
     <arg name="state_dir" value="$(var state_dir)"/>
     <arg name="wheels_topic" value="$(var wheels_topic)"/>
+    <arg name="world_bind" value="$(var world_bind)"/>
   </include>
 </launch>
