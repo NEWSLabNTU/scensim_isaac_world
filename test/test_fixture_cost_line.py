@@ -74,5 +74,24 @@ class GuardCourse(unittest.TestCase):
         self.assertAlmostEqual(fc.warm_distance(20.0), 1.25 * 36.0)  # still ramping at 6 s
 
 
+class Render(unittest.TestCase):
+    """scensim #37: `--render WxH` renders the frame through one camera on the lead car, as the
+    world server renders its ego's sensors, so the cost of what is drawn (the render-only rocks
+    out to SEE_REACH) is in the frame; off by default, as before."""
+
+    def test_the_resolution_is_parsed_and_off_by_default(self):
+        self.assertIsNone(fc.parse_render(""))
+        self.assertEqual(fc.parse_render("1920x1080"), (1920, 1080))
+        for bad in ("1920", "x1080", "0x10", "ax b", "1920X1080 "):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, r"--render .*WxH"):
+                    fc.parse_render(bad)
+
+    def test_a_frame_renders_once_on_its_last_physics_step(self):
+        self.assertEqual(fc.render_steps(3, True), [False, False, True])
+        self.assertEqual(fc.render_steps(3, False), [False, False, False])
+        self.assertEqual(fc.render_steps(12, True).count(True), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
