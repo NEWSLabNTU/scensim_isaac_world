@@ -60,6 +60,7 @@ import numpy as np
 from . import road_contact as rc
 from . import road_detail as rd
 from . import road_record as rr
+from .rock_layer import SEE_REACH
 from . import rocks as rk
 
 log = logging.getLogger("scensim_isaac_world")
@@ -660,7 +661,9 @@ class RoadLayer:
         bend came only once the car had turned); the heading's straight line when no corridor
         is near. The heading is the velocity's above 1 m/s, the body's yaw below it (at rest a
         velocity's direction is noise), and the car's own place is always in. With them, every
-        tile within AROUND and one tile more of the car that touches a corridor (issue 147)."""
+        tile within AROUND and one tile more of the car that touches a corridor (issue 147); on a
+        road with rocks, within rock_layer.SEE_REACH and one tile more, so the rocks drawn out
+        there are placed in time (scensim #37)."""
         from aib.frames import qrot
 
         (px, py, _), q, (vx, vy, _) = v.last
@@ -694,7 +697,10 @@ class RoadLayer:
         # the row of tiles that enters that reach as the car crosses into the next tile is asked
         # for a tile's travel before (issue 147: asked for at the reach itself, it was asked for
         # at the frame whose end then waited for it)
-        return ahead | {k for k in d.tiles_near([x], [y], AROUND + d.tile) if d.touches(*k)}
+        around = AROUND + d.tile
+        if d.extras_name:  # rocks: their tiles placed out to the reach they are seen at (#37)
+            around = max(around, SEE_REACH + d.tile)
+        return ahead | {k for k in d.tiles_near([x], [y], around) if d.touches(*k)}
 
     def scale(self, path, i):
         car = self.cars.get(path)

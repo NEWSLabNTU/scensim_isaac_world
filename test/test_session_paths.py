@@ -58,7 +58,9 @@ class SessionPaths(unittest.TestCase):
         src = open(os.path.join(os.path.dirname(__file__), "..", "scensim_isaac_world",
                                 "rock_layer.py")).read()
         self.assertNotIn("self.serial += 1", src)
-        self.assertEqual(src.count("self.serial = next_serial()"), 3)
+        # the static tiles, the rock prims, the detail tiles; and the render-only rock meshes
+        # (scensim #37), not colliders, but a path never used before in the session too
+        self.assertEqual(src.count("self.serial = next_serial()"), 4)
 
 
 if __name__ == "__main__":

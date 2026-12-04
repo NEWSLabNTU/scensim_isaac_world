@@ -570,3 +570,24 @@ def merged(entries):
     if not vs:
         return np.zeros((0, 3)), np.zeros((0, 3), dtype=int)
     return np.concatenate(vs), np.concatenate(fs)
+
+
+def quat_matrix(q):
+    """The rotation of a (w, x, y, z) unit quaternion, (3, 3)."""
+    w, x, y, z = (float(v) for v in q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                     [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                     [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+
+
+def merged_posed(rocks, pos, quat):
+    """As `merged`, each rock at its full pose (position, (w, x, y, z)): a loose rock that
+    rolled is drawn as it lies (scensim #37's render-only rocks)."""
+    vs, fs, n = [], [], 0
+    for rock, p, q in zip(rocks, pos, quat):
+        vs.append(rock.verts @ quat_matrix(q).T + np.asarray(p, dtype=float))
+        fs.append(rock.faces + n)
+        n += len(rock.verts)
+    if not vs:
+        return np.zeros((0, 3)), np.zeros((0, 3), dtype=int)
+    return np.concatenate(vs), np.concatenate(fs)
