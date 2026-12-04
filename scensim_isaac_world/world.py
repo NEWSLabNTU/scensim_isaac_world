@@ -133,9 +133,10 @@ class IsaacWorld(InitialSpeeds, WorldBase):
     # ROAD_CONDITION_APPLIED and ROAD_ZONES (092 K9f-a): the road state read back from the
     # surface layer, the zones a condition named among it
     # INITIAL_SPEED (scensim issue 204): an ego starts at its scenario's speed (initial_speed)
+    # SURFACE_MAP_APPLIED (scensim #30): the road read-back names the surface map in use
     capabilities = ("SIGNALS", "TRACKED_MOTION", "CONTACTS", "ROAD_CONDITION", "ENVIRONMENT",
                     "ENVIRONMENT_APPLIED", "READBACK_AFTER_STEP", "ROAD_CONDITION_APPLIED",
-                    "ROAD_ZONES", "INITIAL_SPEED")
+                    "ROAD_ZONES", "INITIAL_SPEED", "SURFACE_MAP_APPLIED")
     # The bridge splits SSv2's step into PhysX steps of at most this (the world server's
     # --physics-hz, default world_server.PHYSICS_HZ).
     max_physics_dt = 1 / PHYSICS_HZ
@@ -570,10 +571,13 @@ class IsaacWorld(InitialSpeeds, WorldBase):
 
     def applied_road_condition(self, zone_ids):
         """`ROAD_CONDITION_APPLIED` (092 K9f-a): the road state the surface layer holds now
-        (`surfaces.applied_condition`); with no surface map, the default road and no zone."""
+        (`surfaces.applied_condition`), and the named map in use (scensim #30); with no surface
+        map, the default road, no zone and the map's own."""
         if self.surface is None:
-            return {"friction_scale_factor": 1.0, "wetness": "dry", "zones": {}}
-        return surfaces.applied_condition(self.surface.map, self.surface.condition, zone_ids)
+            return {"friction_scale_factor": 1.0, "wetness": "dry", "zones": {},
+                    "surface_map": ""}
+        return surfaces.applied_condition(self.surface.map, self.surface.condition, zone_ids,
+                                          self.surface.named)
 
     def _no_map(self):
         """The surface layer of a world without a surface map: every label the reference
