@@ -1,6 +1,7 @@
 """scensim issue 36 (doc-141): the loose-rock fixtures are judged over N runs, each from a start
-k * OFFSET_STEP further back, not on one run. The user's ruling (2026-12-04): `moves` is
-measured (k/n reported, no pass or fail) until the Isaac runs show its spread; not_lost,
+k * OFFSET_STEP further back, not on one run. The user's rulings: `moves` was measured first
+(2026-12-04), and from the runs' spread the bar is B (2026-12-05): the fixture's `moves` passes
+when the rock moved at least MOVED in at least MOVES_BAR (30 %) of its started runs; not_lost,
 no_faster_than_the_car and no_rigid_limit hold in every run; fewer than MIN_STARTED started
 runs refuse the fixture. A case without `#k` is judged as before. Each run is a process of
 its own (133). No Isaac."""
@@ -97,7 +98,7 @@ class ReadMany(unittest.TestCase):
                 write_run(dirs[-1], [c], by)
             out = rc.judge(*rc.read_many(dirs))
         f, = out["fixtures"]
-        self.assertEqual((f["moves"], f["verdict"]), ("7/10", "measured"))
+        self.assertEqual((f["moves"], f["verdict"]), ("7/10", "passed"))
 
     def test_runs_that_disagree_or_repeat_a_case_are_refused(self):
         meta, by = group(MOVED[:2])
@@ -118,10 +119,11 @@ class Share(unittest.TestCase):
         self.assertEqual(len(got), 1)
         return got[0]
 
-    def test_moves_is_measured_with_its_share_and_spread(self):
+    def test_moves_passes_at_the_bar_with_its_share_and_spread(self):
+        self.assertEqual(rc.MOVES_BAR, 0.3)
         out = rc.judge(*group(MOVED))
         f = self.fixture(out)
-        self.assertEqual(f["verdict"], "measured")
+        self.assertEqual(f["verdict"], "passed")
         self.assertEqual((f["runs"], f["started"], f["moves"]), (10, 10, "7/10"))
         self.assertAlmostEqual(f["moves_share"], 0.7)
         self.assertEqual(f["moved_m"], [round(m, 3) for m in MOVED])           # by k
@@ -129,12 +131,26 @@ class Share(unittest.TestCase):
         self.assertEqual((f["moved_min"], f["moved_median"], f["moved_max"]), (0.01, 0.1, 1.67))
         self.assertEqual(f["items_every_run"], {"not_lost": True, "no_faster_than_the_car": True,
                                                 "no_rigid_limit": True})
-        self.assertEqual(out["verdict"], "measured")
+        self.assertTrue(f["items_every_run"] and f["moves_passes"])
+        self.assertEqual(out["verdict"], "passed")
 
-    def test_no_share_passes_or_fails_the_fixture(self):
-        for moved in ([0.01] * 10, [1.0] * 10):
-            with self.subTest(moved=moved[0]):
-                self.assertEqual(self.fixture(rc.judge(*group(moved)))["verdict"], "measured")
+    def test_the_bar_is_three_runs_in_ten(self):
+        for k, want in ((0, "failed"), (2, "failed"), (3, "passed"), (10, "passed")):
+            with self.subTest(k=k):
+                out = rc.judge(*group([0.06] * k + [0.01] * (10 - k)))
+                f = self.fixture(out)
+                self.assertEqual((f["moves"], f["verdict"]), (f"{k}/10", want))
+                self.assertEqual(f["moves_passes"], want == "passed")
+                self.assertEqual(out["verdict"], want)
+
+    def test_loose_8s_spread_fails_and_loose_15s_passes(self):
+        """#36's runs (2026-12-05): loose_8 never moved 5 cm (fails); loose_15 under raycast
+        moved in 4 of 10 (passes)."""
+        loose_8 = [0.041, 0.013, 0.010, 0.015, 0.009, 0.025, 0.009, 0.010, 0.009, 0.023]
+        loose_15 = [0.568, 0.023, 0.036, 0.317, 0.018, 0.408, 0.043, 0.750, 0.012, 0.011]
+        self.assertEqual(self.fixture(rc.judge(*group(loose_8, name="loose_8")),
+                                      "loose_8")["verdict"], "failed")
+        self.assertEqual(self.fixture(rc.judge(*group(loose_15)))["verdict"], "passed")
 
     def test_one_run_at_the_rigid_limit_fails_the_fixture(self):
         out = rc.judge(*group(MOVED, rigid={4}))
@@ -145,7 +161,7 @@ class Share(unittest.TestCase):
 
     def test_a_refused_run_leaves_the_denominator(self):
         f = self.fixture(rc.judge(*group(MOVED, refused={1, 2})))
-        self.assertEqual(f["verdict"], "measured")
+        self.assertEqual(f["verdict"], "passed")
         self.assertEqual((f["started"], f["moves"]), (8, "6/8"))
         self.assertEqual(len(f["moved_m"]), 8)
 
