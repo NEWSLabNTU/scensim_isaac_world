@@ -1028,6 +1028,21 @@ class NamedMapTest(unittest.TestCase):
         self.assertEqual(Path(layer.base.ruts_dirs[0]),
                          self.state / "surfaces" / "mud" / "ruts")
 
+    def test_the_read_back_names_the_map_in_use(self):
+        """scensim #30 (SURFACE_MAP_APPLIED): the road read-back names the layer's map in use,
+        from its state, "" for the map's own; a later condition naming none keeps the named
+        map (it stays in use), and a release puts the map's own back."""
+        layer, _ = self.layer()
+        read = lambda: surfaces.applied_condition(layer.map, layer.condition, [],
+                                                  layer.named)["surface_map"]
+        self.assertEqual(read(), "")
+        layer.set_condition(1.0, "moist", {"scensim.surface_map": "mud"})
+        self.assertEqual(read(), "mud")
+        layer.set_condition(1.0, "dry", {})
+        self.assertEqual(read(), "mud")
+        layer.back_to_own()
+        self.assertEqual(read(), "")
+
     def test_the_states_map_wins_over_the_map_directorys(self):
         self.assertEqual(sorted(surfaces.named_maps(
             [self.state / "surfaces", self.map_dir / "surfaces"])), ["mud", "wet"])
