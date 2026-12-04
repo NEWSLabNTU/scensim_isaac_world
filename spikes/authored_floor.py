@@ -1,5 +1,5 @@
 """An authored floor's friction reaches the wheels (roadmap 091 W13's exit, design
-roboracer-indoor-twin.md 3.3).
+components-and-stages.md 3.3).
 
     ISAAC_ROOT=... run_spike.sh fastrtps <log> $PWD/src/scensim_isaac_world/spikes/authored_floor.py \\
         <out dir>

@@ -1,6 +1,6 @@
 """A layered field: the car stands on the physics layer, never on the visual one, and the run's
 record names every layer and the evidence (roadmap 091 W14's exit, design
-roboracer-indoor-twin.md 3.1, 3.4).
+components-and-stages.md 3.1, 3.4).
 
     ISAAC_ROOT=... run_spike.sh fastrtps <log> $PWD/src/scensim_isaac_world/spikes/layered_field.py \\
         <out dir>

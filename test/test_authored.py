@@ -1,4 +1,4 @@
-"""An authored stage's ground (roadmap 091 W13, design roboracer-indoor-twin.md 3.3).
+"""An authored stage's ground (roadmap 091 W13, design components-and-stages.md 3.3).
 
 The map and wheel side needs nothing; the stage reader needs pxr, which Isaac's venv has and
 the system Python does not (those tests are skipped there):
