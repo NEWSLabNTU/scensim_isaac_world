@@ -1,13 +1,13 @@
 """The Isaac Sim world server (roadmaps 037, 046): `python -m scensim_isaac_world.world_server`.
 
 Starts Isaac Sim (headless unless `--display`), builds the world, and serves the world
-protocol on a ZMQ REP socket bound to localhost (the shell `scensim_world_server`, which holds the
-owner lease) until a client sends `Shutdown` or the process gets SIGINT/SIGTERM; it also
+protocol on a ZMQ REP socket bound to 127.0.0.1, or the host world.bind names (`--world-bind`,
+else WORLD_BIND; scensim #86) (the shell `scensim_world_server`, which holds the owner lease) until a client sends `Shutdown` or the process gets SIGINT/SIGTERM; it also
 ends when its parent does (a supervisor killed hard). Run it through `just isaac-world`, which
 sets Isaac's environment.
 
     python -m scensim_isaac_world.world_server --port 5590 [--display :8] [--ego <aib ego config>]
-        [--world <world>[,<world>...]] [--follow]
+        [--world <world>[,<world>...]] [--follow] [--world-bind <host>]
 
 A world is a world file (`<map>/isaac/world.yaml`, as scensim's `LoadWorld` reads it), a map
 directory (its `isaac/world.yaml`) or a USD file. Several, comma separated, are all loaded and
@@ -123,10 +123,43 @@ def kit_log_file():
     return carb.tokens.get_tokens_interface().resolve(str(path)) or str(path)
 
 
+def bind_host(arg, env):
+    """The world REP's bind host (world.bind, scensim #86, as scensim_carla_world's): the
+    `--world-bind` argument, else WORLD_BIND, else 127.0.0.1 (an empty value counts as unset)."""
+    for v in (arg, env):
+        if v and v.strip():
+            return v.strip()
+    return "127.0.0.1"
+
+
+def is_loopback(host):
+    """Is `host` this machine only (no other host can connect)?"""
+    import ipaddress
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def bind_warning(host):
+    """The WARN for a bind beyond this host, or None: the world protocol has no authentication,
+    so another address is for a trusted, isolated LAN only (README, "Another machine")."""
+    if is_loopback(host):
+        return None
+    return (f"world.bind {host}: the world protocol is served beyond this host, without "
+            "authentication; use it only on a trusted, isolated network")
+
+
 def parser():
     """The world server's arguments."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--port", type=int, default=5590, help="REP port on 127.0.0.1")
+    ap.add_argument("--port", type=int, default=5590, help="REP port (on the bind host)")
+    ap.add_argument("--world-bind", default="",
+                    help="the host the REP binds (world.bind): empty: WORLD_BIND, else "
+                         "127.0.0.1. Another address serves the world protocol, which has no "
+                         "authentication, beyond this host: a trusted, isolated LAN only")
     ap.add_argument("--display", default="",
                     help="X display for Isaac's window (e.g. :8, the VNC one); empty: headless")
     ap.add_argument("--follow", action="store_true",
@@ -197,7 +230,11 @@ def main(argv=None):
     log = logging.getLogger("scensim_isaac_world")
 
     preload = preload_list(args.world)
-    socket = bind(args.port)
+    host = bind_host(args.world_bind, os.environ.get("WORLD_BIND"))
+    warning = bind_warning(host)
+    if warning:
+        log.warning(warning)
+    socket = bind(args.port, host)
     from .surface_layer import register
     from .surfaces import SurfaceError
 
