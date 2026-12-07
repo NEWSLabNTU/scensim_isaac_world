@@ -100,7 +100,8 @@ def _ahead(origin, heading, zones, reach=400.0):
 class EcuInputs:
     """The ego's onboard computers' inputs, each physics step's (aib.ecu_inputs), kept for the
     frame's state.jsonl row (`ecu_in`) so the drive replays through the ECU bit for bit
-    (scensim #25). A listener on the aib vehicle while it lives."""
+    (scensim #25), with the actuator faults of a step inside a fault's window (scensim #196,
+    #241). A listener on the aib vehicle while it lives."""
 
     def __init__(self, vehicle):
         from aib.ecu_inputs import to_json
@@ -110,8 +111,8 @@ class EcuInputs:
         self.steps = []
         vehicle.ecu_inputs = self._listen
 
-    def _listen(self, request, sensors, dt):
-        self.steps.append(self._to_json(request, sensors, dt))
+    def _listen(self, request, sensors, dt, faults=None):
+        self.steps.append(self._to_json(request, sensors, dt, faults))
 
     def drain(self):
         """The steps since the last drain."""
