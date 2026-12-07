@@ -41,6 +41,31 @@ class EcuInputsTest(unittest.TestCase):
         got = [bits(again.step(*from_json(s))) for r in rows for s in r["ecu_in"]]
         self.assertEqual(got, want)
 
+    def test_a_drive_with_actuator_faults_replays_bit_for_bit(self):
+        """scensim #241: inside an actuator fault's window (#196) the listener is told the faults
+        too, and they reach the row, so the faulted steps replay."""
+        from sim_vehicle_ecu.signals import ActuatorFaults
+        vehicle = SimpleNamespace(ecu_inputs=None)
+        inputs = recorder.EcuInputs(vehicle)
+        live, rows, want = Ecu(Calibration()), [], []
+        for frame in range(50):
+            for sub in range(4):
+                k = 4 * frame + sub
+                sens = None if k == 0 else Sensors((k / 7.0,) * 4, 0.01, 1.0 / 3.0, -0.2)
+                f = None
+                if 40 <= k < 90:
+                    f = ActuatorFaults(drive_hold=True, steer_hold=True)
+                elif 130 <= k < 170:
+                    f = ActuatorFaults(brake_factor=(0.0, 0.0, 1.0, 1.0), drive_factor=0.5)
+                req = Request(1.5 if k < 120 else -4.0, 10.0 / 3.0, 0.02 * (k % 9))
+                act = step_ecu(live, req, sens, 1.0 / 60.0, vehicle.ecu_inputs, faults=f)
+                want.append(bits(act))
+            rows.append(json.loads(json.dumps({"frame": frame, "ecu_in": inputs.drain()})))
+        self.assertEqual(sum("actuator_faults" in s for r in rows for s in r["ecu_in"]), 90)
+        again = Ecu(Calibration())
+        got = [bits(again.step(*from_json(s))) for r in rows for s in r["ecu_in"]]
+        self.assertEqual(got, want)
+
     def test_closing_stops_listening(self):
         vehicle = SimpleNamespace(ecu_inputs=None)
         inputs = recorder.EcuInputs(vehicle)
