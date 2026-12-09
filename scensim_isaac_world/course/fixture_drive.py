@@ -355,7 +355,15 @@ def main():
             layer.flush()
 
         # fl_s: the front-left hub's s (the reference's x); fl_z: its attachment's height (the
-        # corner's body, the reference's zs)
+        # corner's body, the reference's zs). A row is one PhysX step, read at two instants
+        # (scensim #276):
+        #   - fl_s, fl_z, load* and air* are the road contact's for the step, which
+        #     `before_substep` computes from the car's pose at the step's start (its
+        #     `last_xy`, `z_att_prev`, `last_out`);
+        #   - s, v, z, pitch and the accelerations are the car's after the step.
+        # So fl_s - s is the wheel base less one step's travel: 2.820 m at 11.11 m/s and
+        # 60 Hz, 3.005 at rest. Window the contact's columns on fl_s, and pair s or v with
+        # fl_s only across that one step.
         header = ["case", "t", "step", "s", "v", "speed", "z", "pitch", "az", "fl_s", "fl_z"]
         header += [f"load{i}" for i in range(4)] + [f"air{i}" for i in range(4)]
         # C6b: PhysX's jounce per wheel (its rigid limit: px_travel), the car's longitudinal
