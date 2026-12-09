@@ -297,6 +297,7 @@ class SurfaceLayer:
                 friction, peaks = vehicle.p.tire_friction, rig_peaks(vehicle.p)
             ws = self.wheels[vehicle.path] = surfaces.WheelSurfaces(
                 self.map, friction, vehicle.p.friction_vs_slip, peaks, len(vehicle.wheel_paths))
+        ws.use(self.map)  # the map in force, its class table with it (scensim #267)
         ox, oy, _ = self.origin
         for i, (c, w) in enumerate(zip(vehicle.contacts, vehicle.wheel_states)):
             s = self.map.at(c.position[0] + ox, c.position[1] + oy, self.label(c.shape),

@@ -859,6 +859,18 @@ class WheelSurfaces:
         self.vehicle_graph = tuple(tuple(p) for p in vehicle_graph)
         self.reset()
 
+    def use(self, surface_map: SurfaceMap):
+        """The map in force from this update on (a named map, a condition, a release; scensim
+        #267). Another class table resets the filters, as a teleport does: the last ground's
+        class and blend may not be in it, so each wheel snaps to the new map's ground at its
+        next contact, and a wheel in the air meanwhile has the rig's friction. The same table
+        (a scale, a wetness, a zone's field) keeps them: the friction blends as before."""
+        if surface_map is self.map:
+            return
+        old, self.map = self.map.table, surface_map
+        if surface_map.table is not old and surface_map.table != old:
+            self.reset()
+
     def reset(self):
         """Forget the filters (a teleport): the next update snaps to the ground."""
         self.mu = [None] * self.n  # the blended peak, relative to dry reference ground
