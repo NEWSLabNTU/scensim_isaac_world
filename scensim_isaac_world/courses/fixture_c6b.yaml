@@ -31,8 +31,10 @@ fixture:
     # R4's cover from the record's strips (assumed values, 066 R4), none on the carriageway;
     # and the four fixtures on the left lane (its middle v = 1.625; the left wheels' track
     # 0.80 m further left; a tyre's outer edge 0.12 m beyond):
-    #   s 100 embedded_15: static, 15 cm proud, 10 % of it sunk, under the left wheels
-    #   s 200 loose_15: loose, 15 cm, under the left wheels
+    #   s 100 embedded_15: static, 15 cm proud, 10 % of it sunk, on the front-left wheel's
+    #         line: the lane's middle plus the rig's half tread, 0.8335 m (scensim #141: at
+    #         0.80 m the wheel passed 3.35 cm outboard of it, and J measured the offset)
+    #   s 200 loose_15: loose, 15 cm, under the left wheels (0.80 m, as #36 measured it)
     #   s 300 loose_8: loose, 8 cm, under the left tyres' outer edge
     #   s 400 boulder_35: static, 35 cm proud, 20 % sunk, between the wheel tracks
     rocks:
@@ -41,7 +43,7 @@ fixture:
       runoff: 0.01
       ditch: 0.03
       at:
-        - [100.0, 2.425, 0.15, 0.1, 0]
+        - [100.0, 2.4585, 0.15, 0.1, 0]
         - [200.0, 2.425, 0.15, 0.0, 1]
         - [300.0, 2.545, 0.08, 0.0, 1]
         - [400.0, 1.625, 0.35, 0.2, 0]
