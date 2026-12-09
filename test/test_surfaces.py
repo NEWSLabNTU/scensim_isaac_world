@@ -1108,6 +1108,130 @@ class NamedMapTest(unittest.TestCase):
         self.assertIn("unknown class 'lava'", str(e.exception))
 
 
+class WheelsFollowTheMapsTableTest(unittest.TestCase):
+    """Issue 267: a car's wheels take the class table of the map in force, not the one in use
+    at its first update. A map can carry its own table (`classes:`); a named map or a later
+    condition puts it in force while the car drives."""
+
+    OWN = {"defaults": {"Road": "asphalt", "Terrain": "grass"}, "zones": []}
+    ICE_CLASSES = {"reference": "tarmac",
+                   "classes": {"tarmac": {"mu": 1.0}, "black_ice": {"mu": 0.15}}}
+    ICE = {"classes": "ice_classes.yaml",
+           "defaults": {"Road": "tarmac", "Terrain": "tarmac"},
+           "zones": [{"id": "rink", "class": "black_ice",
+                      "polygon": [[0, -5], [100, -5], [100, 5], [0, 5]]}]}
+    # the world's class names, grass with another friction
+    SLICK_CLASSES = {"reference": "asphalt",
+                     "classes": {"asphalt": {"mu": 1.0}, "grass": {"mu": 0.2}}}
+    SLICK = {"classes": "slick_classes.yaml",
+             "defaults": {"Road": "asphalt", "Terrain": "grass"}, "zones": []}
+    TERRAIN = "/World/env/Terrain_1"
+
+    def setUp(self):
+        import yaml
+
+        self.dir = tempfile.TemporaryDirectory()
+        root = Path(self.dir.name)
+        self.map_dir = root / "map"
+        (self.map_dir / "surfaces").mkdir(parents=True)
+        (self.map_dir / "surfaces.yaml").write_text(yaml.safe_dump(self.OWN))
+        for name, data in (("ice_classes", self.ICE_CLASSES), ("ice", self.ICE),
+                           ("slick_classes", self.SLICK_CLASSES), ("slick", self.SLICK)):
+            (self.map_dir / "surfaces" / f"{name}.yaml").write_text(yaml.safe_dump(data))
+        self.own = surfaces.load(self.map_dir / "surfaces.yaml")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def layer(self, named=None):
+        layer = surface_layer.SurfaceLayer(FakeStage({self.TERRAIN: ["Q186131"]}), self.own)
+        layer.surface_dirs = (str(self.map_dir / "surfaces"),)
+        layer.ruts_roots = (str(self.map_dir),)
+        if named:
+            layer.set_condition(1.0, "dry", {"scensim.surface_map": named})
+        return layer
+
+    def on(self, v, on_ground=True, terrain=False):
+        shape = self.TERRAIN + "/mesh" if terrain else ""
+        v.contacts = [SimpleNamespace(on_ground=on_ground, position=(50.0, 0.0, 0.0),
+                                      shape=shape)] * 4
+        return v
+
+    def car(self, on_ground=True, terrain=False):
+        return self.on(FakeVehicle(None), on_ground, terrain)
+
+    def fresh(self, named, on_ground=True, terrain=False):
+        """What a car gets whose first update is on map `named` (None: the world's own)."""
+        v = self.car(on_ground, terrain)
+        self.layer(named).update(v, 10.0, 1 / 60)
+        return v
+
+    def assert_same(self, v, want):
+        for i in range(4):
+            self.assertAlmostEqual(v.written[i], want.written[i], msg=i)
+            self.assertEqual(v.stiffness[i], want.stiffness[i], i)
+
+    def test_a_class_only_the_named_maps_table_has(self):
+        """The car drives on the world's map, then a scenario names a map whose table has a
+        class the world's lacks: its wheels on that class get that table's friction."""
+        layer = self.layer()
+        v = self.car()
+        layer.update(v, 10.0, 1 / 60)
+        layer.set_condition(1.0, "dry", {"scensim.surface_map": "ice"})
+        layer.update(v, 10.0, 1 / 60)
+        self.assert_same(v, self.fresh("ice"))
+        self.assertLess(v.written[0], 0.5)
+
+    def test_the_same_class_name_with_another_friction(self):
+        """The named map's table gives grass another friction: a car already on grass takes
+        it, not the world's table's."""
+        layer = self.layer()
+        v = self.car(terrain=True)
+        layer.update(v, 10.0, 1 / 60)
+        world_grass = v.written[0]
+        layer.set_condition(1.0, "dry", {"scensim.surface_map": "slick"})
+        layer.update(v, 10.0, 1 / 60)
+        want = self.fresh("slick", terrain=True)
+        self.assert_same(v, want)
+        self.assertNotAlmostEqual(want.written[0], world_grass)
+
+    def test_a_wheel_in_the_air_over_a_table_change(self):
+        """A wheel last on a class the new table lacks, in the air when the map changes: it is
+        as a car whose first update is in the air on that map, and on the ground again it
+        snaps to the new map's ground."""
+        layer = self.layer()
+        v = self.car(terrain=True)  # on grass, which ice's table lacks
+        layer.update(v, 10.0, 1 / 60)
+        layer.set_condition(1.0, "dry", {"scensim.surface_map": "ice"})
+        layer.update(self.on(v, on_ground=False), 10.0, 1 / 60)
+        self.assert_same(v, self.fresh("ice", on_ground=False))
+        layer.update(self.on(v), 10.0, 1 / 60)
+        self.assert_same(v, self.fresh("ice"))
+
+    def test_back_to_the_worlds_own_map(self):
+        """A release after a named map: the world's table again."""
+        layer = self.layer("slick")
+        v = self.car(terrain=True)
+        layer.update(v, 10.0, 1 / 60)
+        layer.back_to_own()
+        layer.update(v, 10.0, 1 / 60)
+        self.assert_same(v, self.fresh(None, terrain=True))
+
+    def test_a_condition_on_the_same_table_keeps_the_filters(self):
+        """A scale or wetness change keeps the table: the friction blends to the new target
+        over the class's blend length, as before, and does not snap."""
+        layer = self.layer()
+        v = self.car()
+        layer.update(v, 2.0, 1 / 60)
+        layer.set_condition(0.5, "dry")
+        layer.update(v, 2.0, 1 / 60)
+        snapped = self.car()
+        other = self.layer()
+        other.set_condition(0.5, "dry")
+        other.update(snapped, 2.0, 1 / 60)
+        self.assertGreater(v.written[0], snapped.written[0] + 1e-6)
+
+
 class AppliedConditionTest(unittest.TestCase):
     """092 K9f-a: the road state read back (`ROAD_CONDITION_APPLIED`), as the layer holds it."""
 
