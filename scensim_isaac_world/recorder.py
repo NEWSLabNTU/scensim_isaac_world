@@ -335,6 +335,17 @@ class Recorder:
             if ws is not None and ws.mu[i] is not None:
                 wheel["mu"] = round(ws.mu[i], 3)
                 wheel["of_peak"] = round(ws.g[i], 3)  # past the tire's peak (054 T1)
+            # the friction the layer decided, the load share it was scaled by (the anti-roll
+            # bars', or the road detail's) and what the wheel was given (scensim #265)
+            layer_mu = surface.mu.get((v.path, i)) if surface is not None else None
+            if layer_mu is not None:
+                wheel["friction_layer"] = round(layer_mu, 5)
+            if surface is not None:
+                share = surface.road if surface.road is not None else surface.bars
+                wheel["load_scale"] = round(share.scale(v.path, i), 5)
+            table = getattr(v, "wheel_friction", None)
+            if table is not None:
+                wheel["friction_applied"] = round(float(table.values[i]), 5)
             if v.wheel_states is not None:
                 wheel["slip"] = round(v.wheel_states[i].slip, 3)
                 wheel["slip_angle_deg"] = round(math.degrees(v.wheel_states[i].slip_angle), 2)
