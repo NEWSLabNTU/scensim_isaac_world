@@ -323,7 +323,21 @@ def _serve(args, app, socket, run, watchdog, startup, surface_maps, preload, sta
                       "not end this world server", kit_log, time.monotonic() - started)
     log.info("Isaac Sim %s up in %.1f s, physics at %g Hz", world.isaac_version,
              time.monotonic() - started, 1 / world.max_physics_dt)
-    run(world, socket, should_stop=lambda: not app.is_running(), watchdog=watchdog)
+    run(world, socket, should_stop=between_requests(world, app.is_running), watchdog=watchdog)
+
+
+def between_requests(world, is_running):
+    """`run`'s check between requests: stop once the app closes; until then spin the ego's node
+    (aib's EgoRos.spin_idle), so a parameter set between runs -- `gnss_noise_seed`, scensim
+    issue 148 -- is taken before the next ego is built. A world without an ego only checks."""
+    def check():
+        if not is_running():
+            return True
+        ego = getattr(world, "ego_ros", None)
+        if ego is not None:
+            ego.spin_idle()
+        return False
+    return check
 
 
 if __name__ == "__main__":
