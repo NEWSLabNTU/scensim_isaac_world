@@ -189,6 +189,11 @@ def parser():
                          "wheel speeds, yaw rate, accelerations, dt) in state.jsonl as `ecu_in`, "
                          "so the drive replays through the ECU bit for bit (scensim #25); large "
                          "(see the PR), so off by default")
+    ap.add_argument("--ecu-inputs-dir", default="",
+                    help="a directory: every ego's onboard-computer inputs, a row per frame, in "
+                         "a file of its own (`ecu_inputs_log`), without the pictures, so a run "
+                         "replays through the ECU bit for bit (scensim #366); empty: none. Not "
+                         "with --record-ecu-inputs (one listener per vehicle)")
     ap.add_argument("--record-view", default="offroad", choices=("offroad", "road"),
                     help="with --record: the pictures' size and chase camera (`recorder.VIEWS`): "
                          "offroad (960 x 540, a high chase from behind and to the left) or road "
@@ -209,6 +214,14 @@ def parser():
     return ap
 
 
+def ecu_inputs_problem(args):
+    """Why these arguments' ECU input recording is refused, or None (scensim #366)."""
+    if args.ecu_inputs_dir and args.record and args.record_ecu_inputs:
+        return ("--ecu-inputs-dir and --record-ecu-inputs both listen to the ego's onboard "
+                "computers, and a vehicle has one listener: give one of them")
+    return None
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     from . import renamed
@@ -217,6 +230,9 @@ def main(argv=None):
         raise Refused("; ".join(gone))
     if not args.physics_hz > 0:
         raise Refused(f"--physics-hz {args.physics_hz}: a rate > 0")
+    why = ecu_inputs_problem(args)
+    if why:
+        raise Refused(why)
     from . import bindings
     lacking = bindings.missing()
     if lacking:  # before Isaac starts, not minutes later at an import (scensim issue 195 L1b)
@@ -304,6 +320,7 @@ def _serve(args, app, socket, run, watchdog, startup, surface_maps, preload, sta
                        follow=bool(args.display and args.follow), surface_maps=surface_maps,
                        record=args.record or None, record_view=args.record_view,
                        record_ecu_inputs=args.record_ecu_inputs,
+                       ecu_inputs_dir=args.ecu_inputs_dir or None,
                        state_dir=args.state_dir or None,
                        wheels_topic=args.wheels_topic == "true")
     # The first listed is preloaded last, so it is the one loaded when the bridge first asks.

@@ -9,7 +9,7 @@
         scensim_isaac_world scensim_isaac_world.launch.xml [ego:=default|none|<yaml>] \
         [world:=<world>[,<world>...]] [follow:=true|editor] [render:=auto|window|headless] [record:=<dir>]
         [record_view:=offroad|road] [physics_hz:=60] [state_dir:=<dir>] [wheels_topic:=true|false]
-        [world_bind:=<host>]
+        [world_bind:=<host>] [ecu_inputs_dir:=<dir>]
 
     FLAGS are the play_launch options web-addr 127.0.0.1:<SCENSIM_WEB_PORT+5> (8085) and log-dir play_log/isaac
     (each with a double-hyphen prefix, which an XML comment cannot contain); `just isaac-world`
@@ -48,6 +48,9 @@
   <arg name="wheels_topic" default="true"
        description="true: publish /scensim/wheels on the ego's domain (diagnostic_msgs/DiagnosticArray, one status per ego wheel: class, zone, friction, slip_ratio, slip_angle, sinkage, normal_load; 20 Hz of sim time)"/>
 
+  <arg name="ecu_inputs_dir" default=""
+       description="a directory for every ego's onboard-computer inputs, a file per ego spawn (scensim_isaac_world.ecu_inputs_log, scensim #366): a drive replays through the ECU bit for bit; empty: none. scensim gives it with isaac.record_ecu_inputs"/>
+
   <arg name="world_bind" default=""
        description="the host the world REP binds (world.bind): empty = WORLD_BIND, else 127.0.0.1; another address serves the world protocol, which has no authentication, beyond this host: a trusted, isolated LAN only"/>
 
@@ -64,5 +67,6 @@
     <arg name="state_dir" value="$(var state_dir)"/>
     <arg name="wheels_topic" value="$(var wheels_topic)"/>
     <arg name="world_bind" value="$(var world_bind)"/>
+    <arg name="ecu_inputs_dir" value="$(var ecu_inputs_dir)"/>
   </include>
 </launch>

@@ -29,7 +29,7 @@ EXIT_USAGE = 2
 ARGS = {  # name: default, as scensim_isaac_world.launch.xml declares them
     "ego": "default", "world": "none", "follow": "false", "record": "",
     "record_view": "offroad", "render": "auto", "physics_hz": "60", "state_dir": "",
-    "wheels_topic": "true", "world_bind": "",
+    "wheels_topic": "true", "world_bind": "", "ecu_inputs_dir": "",
 }
 
 
@@ -155,7 +155,8 @@ def _setup(context):
                            f"--record={var['record']}", "--record-view", var["record_view"],
                            "--physics-hz", var["physics_hz"], f"--state-dir={var['state_dir']}",
                            "--wheels-topic", var["wheels_topic"],
-                           f"--world-bind={var['world_bind']}"])
+                           f"--world-bind={var['world_bind']}",
+                           f"--ecu-inputs-dir={var['ecu_inputs_dir']}"])
     return [node, RegisterEventHandler(OnProcessExit(target_action=node, on_exit=on_exit))]
 
 
