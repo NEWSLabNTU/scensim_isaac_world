@@ -43,6 +43,7 @@ dies) as the node `scensim_isaac_world`. Its arguments:
 | `state_dir` | empty | where the server writes for a map, and a project's own map files: `<state_dir>/<map>/`; empty: the map directory |
 | `wheels_topic` | `true` | publish `/scensim/wheels` on the ego's domain |
 | `world_bind` | empty | the host the world REP binds; empty: `WORLD_BIND`, else `127.0.0.1` ("Another machine", below) |
+| `ecu_inputs_dir` | empty | a directory for every ego's onboard-computer inputs, one file per ego spawn, `<UTC time>_<ego>.jsonl`: a `start` line, the warm-up's steps, a row per frame (`ecu_in`) and an `end` line (`ecu_inputs_log`). Every step replays through a fresh `sim_vehicle_ecu.Ecu` bit for bit, about 1.2 MB per minute at 60 Hz. No pictures; not with the server's `--record-ecu-inputs`. scensim sets it with `isaac.record_ecu_inputs` (scensim #366) |
 
 Host settings come from the environment: `ISAAC_PORT` (the REP port on the bind host, default
 5590), `WORLD_BIND` (that host, under `world_bind:=`), `EGO_ROS_DOMAIN_ID` (the ego's ROS

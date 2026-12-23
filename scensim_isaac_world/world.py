@@ -147,20 +147,23 @@ class IsaacWorld(InitialSpeeds, WorldBase):
 
     def __init__(self, physics_dt=1 / PHYSICS_HZ, ego_config=None, ego_domain=None, follow=False,
                  surface_maps=None, record=None, record_view="offroad", state_dir=None,
-                 record_ecu_inputs=False,
+                 record_ecu_inputs=False, ecu_inputs_dir=None,
                  wheels_topic=True):
         """`surface_maps`: `{usd realpath: MapFiles}` (`surface_layer.register`; a
         `(surfaces.yaml, map origin)` pair is one too). `record`: a directory for each
         scenario's first ego's pictures and soil state (`recorder`), or None; `record_view`:
         its view (`recorder.VIEWS`). `state_dir`: where the server writes for a map
-        (`names`), or None: into the map directory. `wheels_topic`: publish `/scensim/wheels`
-        (`wheels`) on the ego's domain."""
+        (`names`), or None: into the map directory. `ecu_inputs_dir`: a directory for every
+        ego's onboard-computer inputs (`ecu_inputs_log`, scensim #366), or None. `wheels_topic`:
+        publish `/scensim/wheels` (`wheels`) on the ego's domain."""
         self.isaac_version = _isaac_version()
         self.follow = follow
         self.record = record
         self.record_view = record_view
         self.record_ecu_inputs = record_ecu_inputs  # `ecu_in` in state.jsonl (scensim #25)
         self.recorder = None
+        self.ecu_inputs_dir = ecu_inputs_dir
+        self.ecu_logs = {}  # handle -> its ego's EcuInputsLog (scensim #366)
         self.surface_maps = {k: MapFiles.of(v) for k, v in (surface_maps or {}).items()}
         self.state_dir = state_dir
         self.wheels_topic = wheels_topic
@@ -966,6 +969,11 @@ class IsaacWorld(InitialSpeeds, WorldBase):
             if self.surface is not None:  # its tiles and rocks before the warm-up (issue 142)
                 self.surface.placed(path, pose)
             self.by_path[path] = handle
+            if self.ecu_inputs_dir and handle != WARM_UP_HANDLE:
+                from .ecu_inputs_log import EcuInputsLog
+
+                # before the warm-up: its steps are where the ECU's state starts (#366)
+                self.ecu_logs[handle] = EcuInputsLog(self.ecu_inputs_dir, ego.vehicle, name)
             t = time.perf_counter()
             def warm_step():
                 ego.before_substep(self.dt)  # no command yet: the hold brake
@@ -984,6 +992,10 @@ class IsaacWorld(InitialSpeeds, WorldBase):
                                          ecu_inputs=self.record_ecu_inputs)
                 # Its cameras' first renders are as slow as the sensors': in the Spawn too
                 frames += self.recorder.warm_up(warm_step)
+            if handle in self.ecu_logs:
+                self.ecu_logs[handle].warmed_up()
+                log.info("ego %r: its ECU inputs in %s (scensim #366)", name,
+                         self.ecu_logs[handle].path)
             log.info("spawned ego %r as PhysX vehicle %s (box %s at %s); sensors warm after %d "
                      "render(s), %.1f s", name, path, dims, center, frames, time.perf_counter() - t)
             return ego_body(self.ego_rig)
@@ -1284,6 +1296,9 @@ class IsaacWorld(InitialSpeeds, WorldBase):
             if self.recorder is not None and self.recorder.ego is ego:
                 self.recorder.close()
                 self.recorder = None
+            ecu_log = self.ecu_logs.pop(handle, None)
+            if ecu_log is not None:
+                ecu_log.close()
             ego.close()
             if self.surface is not None:
                 self.surface.forget(ego.path)
@@ -1520,6 +1535,8 @@ class IsaacWorld(InitialSpeeds, WorldBase):
             p, r = t["position"], t["rotation"]  # rotation: x, y, z, w
             states.append((handle, ((p[0], p[1], p[2]), (r[3], r[0], r[1], r[2])), None))
         t2 = time.perf_counter()
+        for ecu_log in self.ecu_logs.values():  # this frame's ECU steps (#366)
+            ecu_log.frame(sim_time + substeps * dt)
         if self.recorder is not None and render:
             self.recorder.capture(sim_time + substeps * dt, self.surface, self.ego_ros)
             self.recorder.place_course(substeps * dt)  # for the next frame's render
